@@ -20,21 +20,63 @@ Tab order, pinned state and titles are kept. You choose which tab loads: a rando
 | **Firefox's own session file** | Drop `recovery.jsonlz4`, `previous.jsonlz4` or `recovery.baklz4` straight in. No conversion needed. |
 | **This Firefox, right now** | Press *Read current session*. Shows open windows and the windows you closed recently (no file needed). |
 | **JSON / HTML from this extension** | Use *Back up everything* (or *Save the selected windows*) to write a file you can load later. |
-| **Session JSON** | A decompressed `recovery.json` / `sessionstore` JSON. |
-| **Session History Scrounger HTML** | The `.html` the [Session History Scrounger](https://www.jeffersonscher.com/ffu/scrounger.html) produces. Back/forward history is ignored; only the tabs are restored. |
+| **Session JSON** | A decompressed `recovery.json` / `sessionstore` JSON (for example the text the Scrounger shows in its box, saved as a `.json` file). |
+| **Session History Scrounger HTML** | The `.html` the [Session History Scrounger](https://www.jeffersonscher.com/ffu/scrounger.html) saves. Back/forward history is ignored; only the tabs are restored. |
 | **Other HTML or text** | A bookmarks export, a page of links, or a text file with one address per line becomes a single window. |
 
-### Finding Firefox's own session file
+The next section shows how to get each of these files.
 
-Open `about:support`, click **Open Folder** next to *Profile Folder*, then open `sessionstore-backups`:
+## Getting a session file
 
-- `recovery.jsonlz4`: the live session, rewritten every ~15 seconds
-- `previous.jsonlz4`: the session as it was before the last restart
-- `recovery.baklz4`: the backup before that
+You never have to convert anything yourself: the extension reads Firefox's own files directly. Pick the route that matches your situation.
 
-**Copy the file somewhere else first** and load the copy. Closed windows are in there too, which is how you get back a window you closed hours ago.
+### A. The windows are still open, or you only just closed them
 
-> **Privacy:** these files contain your open pages, history and often **cookies**. Never commit one to a public repository. A `private/` folder is already in `.gitignore` for that.
+Use the extension itself. This is the easiest route and gives you the cleanest file.
+
+1. Click the toolbar button to open the manager. If you cannot see it, open the puzzle-piece **Extensions** menu in the toolbar and pin *Lazy Session Restore*.
+2. To save everything at once, press **JSON** or **HTML** next to *Back up everything to a file*. Firefox downloads `firefox-session-YYYY-MM-DD_HHMM.json` (or `.html`) to your Downloads folder.
+3. To save only some windows, press **Read current session**, tick the windows you want, then press **JSON** or **HTML** next to *Save the selected windows to a file*.
+
+*Read current session* also lists windows you closed recently, ready to restore with no file at all. Firefox only remembers the last few closed windows (3 by default) and forgets them when it restarts, so save a backup **before** you restart. Making a backup now and then is a good habit; it takes two clicks.
+
+### B. Firefox crashed or restarted: use Firefox's own session file
+
+Firefox keeps session files in your profile folder. This is how you get back a window you closed hours ago.
+
+1. In Firefox, open `about:support`.
+2. Next to **Profile Folder** click **Open Folder** (the button is called **Show in Finder** on macOS and **Open Directory** on Linux). If Firefox will not start, the usual locations are:
+   - Windows: `%APPDATA%\Mozilla\Firefox\Profiles\<name>`
+   - macOS: `~/Library/Application Support/Firefox/Profiles/<name>`
+   - Linux: `~/.mozilla/firefox/<name>` (Snap and Flatpak installs keep it elsewhere; `about:profiles` shows the exact folder)
+3. Open the `sessionstore-backups` folder. **Copy** the files you want to a safe place, because Firefox keeps rewriting them.
+4. Drop the copy onto the manager page (or use the file chooser).
+
+| File | What it holds |
+|---|---|
+| `recovery.jsonlz4` | The live session, rewritten about every 15 seconds. Contains open windows and recently closed windows. |
+| `previous.jsonlz4` | The session as it was before the last restart. |
+| `recovery.baklz4` | The backup made before `recovery.jsonlz4` was last replaced. |
+| `sessionstore.jsonlz4` (one folder up, in the profile folder) | Written when Firefox shuts down cleanly. |
+
+If you are not sure which file has the window you need, load them one at a time; each shows its windows and tab counts before anything is restored. Copy the files as soon as you notice something is missing: the next restart replaces `previous.jsonlz4`.
+
+### C. Optional: make a readable HTML page with the Session History Scrounger
+
+You do not need this to use the extension, but it is handy for a clickable list of links you can keep. The Scrounger is a separate web page by Jefferson Scher that runs in your browser.
+
+1. Copy the `.jsonlz4` file as described in route B.
+2. Open <https://www.jeffersonscher.com/ffu/scrounger.html> in Firefox.
+3. Drag the copied file onto the large text box. The decompressed session text appears in the box.
+4. Press **Scrounge URLs**. A list of every window and tab opens.
+5. Press the save button on that list (labelled **Save HTML** or **Save List**, depending on the page version). You get a file named like `sessionhist_recovery_jsonlz4_.html`.
+6. Drop that `.html` file onto the manager page.
+
+If you copy the text from the Scrounger's box into a file ending in `.json`, the extension reads that as well.
+
+Two things to know. The Scrounger's list only holds each tab's current page and does not say which tab was active, so *The one that was active* loads the first tab for those files. And very large session files can slow or freeze the Scrounger page; dropping the raw `.jsonlz4` into this extension avoids that and keeps more detail (the active tab, window titles and when each window was closed).
+
+> **Privacy:** session files contain your open pages, history and often **cookies**. Never commit one to a public repository. A `private/` folder is already in `.gitignore` for that.
 
 ## Install
 
@@ -58,7 +100,7 @@ Firefox only runs unsigned extensions temporarily, so pick one of these:
 ## Using it
 
 1. Click the toolbar button. The manager opens in a tab.
-2. Drop a session file anywhere on the page, or press **Read current session**.
+2. Drop a session file anywhere on the page, or press **Read current session**. See [Getting a session file](#getting-a-session-file) if you do not have one yet.
 3. Tick the windows you want. Open a window's **Show tabs** list to see what is inside. The amber tick in its strip, and amber dot in its list, is the tab that will load. Click any row to pick a different one.
 4. Choose **A new window for each selection** (default) or **In this window**.
 5. Press **Restore selected windows**. A progress bar shows each tab as it is created; **Stop** cancels. Restoring continues in the background even if you close the manager tab.
