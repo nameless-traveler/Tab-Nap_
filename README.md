@@ -1,4 +1,4 @@
-# Lazy Session Restore
+# Tab Nap
 
 A Firefox extension that brings back big windows and sessions **without loading every tab**.
 
@@ -35,7 +35,7 @@ You never have to convert anything yourself: the extension reads Firefox's own f
 
 Use the extension itself. This is the easiest route and gives you the cleanest file.
 
-1. Click the toolbar button to open the manager. If you cannot see it, open the puzzle-piece **Extensions** menu in the toolbar and pin *Lazy Session Restore*.
+1. Click the toolbar button to open the manager. If you cannot see it, open the puzzle-piece **Extensions** menu in the toolbar and pin *Tab Nap*.
 2. To save everything at once, press **JSON** or **HTML** next to *Back up everything to a file*. Firefox downloads `firefox-session-YYYY-MM-DD_HHMM.json` (or `.html`) to your Downloads folder.
 3. To save only some windows, press **Read current session**, tick the windows you want, then press **JSON** or **HTML** next to *Save the selected windows to a file*.
 
@@ -178,18 +178,9 @@ tests/
 
 All test fixtures are synthetic. The `.jsonlz4` fixture is written with the reference `lz4` encoder, so the decoder is checked against an independent implementation.
 
-## Uploading to GitHub
+## Publishing your own copy
 
-```bash
-cd lazy-session-restore
-git init -b main
-git add .
-git commit -m "Lazy Session Restore 1.0.0"
-git remote add origin https://github.com/<you>/lazy-session-restore.git
-git push -u origin main
-```
-
-Before publishing, put your own name in `LICENSE`, and change the `id` in `extension/manifest.json`.
+Before you publish or sign your own build, put your own name in `LICENSE` and change the `id` in `extension/manifest.json` to one that is yours. Firefox treats a different `id` as a different add-on, so snapshots saved under the old `id` are not carried over.
 
 ## License
 

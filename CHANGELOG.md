@@ -2,6 +2,7 @@
 
 ## 1.1.0
 
+- **Renamed from Lazy Session Restore to Tab Nap.** The add-on id, saved-file format and stored snapshots are unchanged, so older backups and snapshots keep working.
 - **Pick individual tabs.** Every tab has its own checkbox. A search box finds tabs by title or address across all windows, and *Select matching* / *Unselect matching* act on what you see.
 - **Filter by last used** (past day, week, month, 3 months, older), using the times Firefox records.
 - **Skip tabs that are already open or repeated**, on by default.

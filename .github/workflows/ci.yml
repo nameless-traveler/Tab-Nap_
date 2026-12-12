@@ -15,5 +15,5 @@ jobs:
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
-          name: lazy-session-restore
+          name: tab-nap
           path: web-ext-artifacts/*.zip

@@ -1,5 +1,5 @@
 /*
- * Lazy Session Restore: manager page.
+ * Tab Nap: manager page.
  * Loads a session (file or live), lets you pick windows and tabs, and asks the
  * background page to restore them lazily. Needs the global `LSR`.
  */

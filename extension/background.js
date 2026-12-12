@@ -1,5 +1,5 @@
 /*
- * Lazy Session Restore: background page.
+ * Tab Nap: background page.
  *
  * Does the actual restoring so it keeps going even if the manager tab is
  * closed. For every selected window it:

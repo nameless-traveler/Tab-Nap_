@@ -1,5 +1,5 @@
 /*
- * Lazy Session Restore: shared helpers.
+ * Tab Nap: shared helpers.
  *
  * Loaded as a plain script by the background page and the manager page,
  * and with require() by the Node tests. No browser APIs are used here, so
@@ -15,6 +15,8 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  // Written into exported files. It keeps its original value so files saved before the
+  // project was renamed are still recognised.
   const FORMAT = 'lazy-session-restore';
 
   /* ------------------------------------------------------------------ *
@@ -342,12 +344,12 @@
         throw new Error('This looks like JSON but could not be read: ' + e.message);
       }
       groups = groupsFromObject(obj);
-      via = via || (obj && obj.format === FORMAT ? 'Lazy Session Restore JSON' : 'session JSON');
+      via = via || (obj && obj.format === FORMAT ? 'Tab Nap JSON' : 'session JSON');
     } else {
       const embedded = extractEmbedded(head);
       if (embedded) {
         groups = groupsFromObject(embedded);
-        via = 'Lazy Session Restore HTML';
+        via = 'Tab Nap HTML';
       } else if (/id=["']scrounged["']|Extracted Session History/i.test(head.slice(0, 4000))) {
         groups = groupsFromScrounger(head);
         via = 'Session History Scrounger HTML';
@@ -415,7 +417,7 @@
     out.push('<title>Firefox session ' + escapeHtml(data.exportedAt.slice(0, 10)) + '</title>\n');
     out.push('<style>' + HTML_CSS + '</style>\n</head>\n<body>\n');
     out.push('<h1>Firefox session</h1>\n<p>Saved ' + escapeHtml(data.exportedAt) + ': ' + data.windows.length +
-      ' windows, ' + total + ' tabs. Open this file in the Lazy Session Restore extension to bring windows back without loading every tab.</p>\n');
+      ' windows, ' + total + ' tabs. Open this file in the Tab Nap extension to bring windows back without loading every tab.</p>\n');
     data.windows.forEach(function (w) {
       out.push('<h2>' + escapeHtml(w.label) + ' <small>' + w.tabs.length + ' tabs</small></h2>\n');
       if (w.note) out.push('<p class="n">' + escapeHtml(w.note) + '</p>\n');

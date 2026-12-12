@@ -76,7 +76,7 @@ test('export to JSON and HTML, then read them back', () => {
   const { groups } = LSR.parseFile(fx('recovery.jsonlz4'));
   groups[0].tabs[0].title = 'Nasty </script><b>"title"</b> & more';
 
-  for (const [make, kind] of [[LSR.toJson, 'Lazy Session Restore JSON'], [LSR.toHtml, 'Lazy Session Restore HTML']]) {
+  for (const [make, kind] of [[LSR.toJson, 'Tab Nap JSON'], [LSR.toHtml, 'Tab Nap HTML']]) {
     const text = make(groups);
     const back = LSR.parseFile(enc(text));
     assert.equal(back.via, kind);
