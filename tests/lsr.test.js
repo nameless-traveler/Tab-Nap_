@@ -109,3 +109,27 @@ test('which addresses can an extension open', () => {
   assert.match(LSR.prepareUrl('example.com').reason, /no scheme/);
   assert.equal(LSR.prepareUrl('').ok, false);
 });
+
+test('last-used times are kept and survive an export round trip', () => {
+  const { groups } = LSR.parseFile(fx('recovery.jsonlz4'));
+  const big = groups[1];
+  assert.equal(big.tabs[0].lastAccessed, 1796716000000 - 3 * 86400000);
+  assert.equal(groups[0].tabs[0].lastAccessed, undefined);
+  const back = LSR.parseFile(enc(LSR.toJson(groups))).groups[1];
+  assert.equal(back.tabs[0].lastAccessed, big.tabs[0].lastAccessed);
+});
+
+test('tabMatches: every word must match, and age filters need a last-used time', () => {
+  const NOW = 1000 * 86400000;
+  const tab = { url: 'https://docs.example/Guide', title: 'Lazy Loading Guide', lastAccessed: NOW - 2 * 86400000 };
+  assert.ok(LSR.tabMatches(tab, '', 'any', NOW));
+  assert.ok(LSR.tabMatches(tab, 'lazy GUIDE', 'any', NOW), 'case-insensitive, words in any order');
+  assert.ok(LSR.tabMatches(tab, 'docs.example', 'any', NOW), 'addresses are searched too');
+  assert.ok(!LSR.tabMatches(tab, 'lazy missing', 'any', NOW), 'all words are required');
+  assert.ok(LSR.tabMatches(tab, '', 'week', NOW));
+  assert.ok(!LSR.tabMatches(tab, '', 'day', NOW));
+  assert.ok(!LSR.tabMatches(tab, '', 'older', NOW));
+  assert.ok(LSR.tabMatches({ url: 'u', lastAccessed: NOW - 200 * 86400000 }, '', 'older', NOW));
+  assert.ok(!LSR.tabMatches({ url: 'https://no-time.example/' }, '', 'week', NOW), 'unknown age never matches an age filter');
+  assert.ok(LSR.tabMatches({ url: 'https://no-time.example/' }, 'no-time', 'any', NOW));
+});

@@ -156,6 +156,8 @@
     const tab = { url: String(url), title: String(title || ''), pinned: !!t.pinned, active: !!t.active };
     const container = Number(t.userContextId || t.containerId);
     if (container > 0) tab.containerId = container;
+    const used = toMillis(Number(t.lastAccessed));
+    if (used) tab.lastAccessed = used;
     return tab;
   }
 
@@ -360,6 +362,7 @@
             if (t.pinned) o.pinned = true;
             if (t.active) o.active = true;
             if (t.containerId) o.containerId = t.containerId;
+            if (t.lastAccessed) o.lastAccessed = t.lastAccessed;
             return o;
           });
           return w;
@@ -411,6 +414,40 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Searching and filtering tabs
+   * ------------------------------------------------------------------ */
+
+  const DAY_MS = 86400000;
+  /** [minimum age, maximum age] in ms of "last used" for each filter choice. */
+  const AGE_RANGES = {
+    day: [0, DAY_MS],
+    week: [0, 7 * DAY_MS],
+    month: [0, 30 * DAY_MS],
+    quarter: [0, 90 * DAY_MS],
+    older: [90 * DAY_MS, Infinity]
+  };
+
+  /**
+   * Does a tab pass the search text (every word must appear in the title or
+   * address) and the "last used" choice? Tabs with no known last-used time
+   * never pass an age filter.
+   */
+  function tabMatches(tab, text, age, now) {
+    const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length) {
+      const hay = ((tab.title || '') + ' ' + (tab.url || '')).toLowerCase();
+      for (let i = 0; i < words.length; i++) if (hay.indexOf(words[i]) < 0) return false;
+    }
+    const range = AGE_RANGES[age];
+    if (range) {
+      if (!tab.lastAccessed) return false;
+      const used = (now || Date.now()) - tab.lastAccessed;
+      if (used < range[0] || used > range[1]) return false;
+    }
+    return true;
+  }
+
+  /* ------------------------------------------------------------------ *
    * Which addresses can an extension open?
    * ------------------------------------------------------------------ */
 
@@ -450,6 +487,7 @@
     toJson: toJson,
     toHtml: toHtml,
     prepareUrl: prepareUrl,
+    tabMatches: tabMatches,
     toMillis: toMillis,
     decodeEntities: decodeEntities
   };

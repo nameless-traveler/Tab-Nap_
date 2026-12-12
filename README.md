@@ -11,7 +11,7 @@ Firefox's own *Restore previous session* / *Reopen all tabs* loads (or tries to 
 3. You tick the windows you want back.
 4. It opens each one as a new window, with one tab loading and every other tab **discarded** (shown in the tab bar, nothing loaded, almost no memory used).
 
-Tab order, pinned state and titles are kept. You choose which tab loads: a random one, the one that was active, the first one, or any tab you click in the list.
+Tab order, pinned state and titles are kept. You can restore whole windows or only the tabs you tick, and you choose which tab loads: a random one, the one that was active, the first one, or any tab you click in the list.
 
 ## Where to get a session from
 
@@ -101,7 +101,9 @@ Firefox only runs unsigned extensions temporarily, so pick one of these:
 
 1. Click the toolbar button. The manager opens in a tab.
 2. Drop a session file anywhere on the page, or press **Read current session**. See [Getting a session file](#getting-a-session-file) if you do not have one yet.
-3. Tick the windows you want. Open a window's **Show tabs** list to see what is inside. The amber tick in its strip, and amber dot in its list, is the tab that will load. Click any row to pick a different one.
+3. Tick the windows you want. Open a window's **Show tabs** list to untick individual tabs. The amber tick in its strip, and amber dot in its list, is the tab that will load; click a tab's title to pick a different one.
+   - **Search** finds tabs by title or address across every window (all words must match). Windows with no match are hidden. **Select matching** and **Unselect matching** then act on exactly the tabs you see.
+   - **Last used** narrows the list by when you last used a tab (past day, week, month, 3 months, or older). It is available for Firefox session files and for *Read current session*, because those record it. This is handy for leaving old tabs behind.
 4. Choose **A new window for each selection** (default) or **In this window**.
 5. Press **Restore selected windows**. A progress bar shows each tab as it is created; **Stop** cancels. Restoring continues in the background even if you close the manager tab.
 

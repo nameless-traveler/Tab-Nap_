@@ -64,13 +64,36 @@
           <label><input type="radio" name="loadMode" value="random" checked> A random one</label>
           <label><input type="radio" name="loadMode" value="active"> The one that was active</label>
           <label><input type="radio" name="loadMode" value="first"> The first one</label>
-          <p class="hint">The lit tab in each window below is the one that will load. Open a window's tab list and click any tab to choose it yourself.</p>
+          <p class="hint">The lit tab in each window below is the one that will load. Open a window's tab list to untick tabs you do not want, or click a tab's title to make it the one that loads.</p>
         </fieldset>
         <fieldset>
           <legend>Where should the tabs open?</legend>
           <label><input type="radio" name="target" value="window" checked> A new window for each selection</label>
           <label><input type="radio" name="target" value="current"> In this window</label>
         </fieldset>
+      </div>
+
+      <div class="filters">
+        <label class="search">
+          <span class="visually-hidden">Search tabs</span>
+          <input type="search" id="q" placeholder="Search titles and addresses" autocomplete="off">
+        </label>
+        <label id="age-wrap" class="age-pick" hidden>
+          <span>Last used</span>
+          <select id="age">
+            <option value="any">Any time</option>
+            <option value="day">Past day</option>
+            <option value="week">Past week</option>
+            <option value="month">Past month</option>
+            <option value="quarter">Past 3 months</option>
+            <option value="older">Older than 3 months</option>
+          </select>
+        </label>
+        <span id="match-info" class="match-info" role="status" aria-live="polite"></span>
+        <span id="match-actions" class="pair" hidden>
+          <button id="match-on" class="ghost" type="button">Select matching</button>
+          <button id="match-off" class="ghost" type="button">Unselect matching</button>
+        </span>
       </div>
 
       <ul id="windows" class="windows"></ul>

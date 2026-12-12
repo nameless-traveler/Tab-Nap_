@@ -231,9 +231,17 @@ details.tabs summary { cursor: pointer; color: var(--slate); font-size: .85rem; 
   overflow: auto;
   border-top: 1px solid var(--line);
 }
+.trow {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.trow:hover { background: var(--fog); }
+.tcb { margin: 0 0 0 .3rem; width: 1rem; height: 1rem; }
 .row {
   display: grid;
-  grid-template-columns: .9rem minmax(0, 1fr);
+  grid-template-columns: .9rem minmax(0, 1fr) auto;
   column-gap: .6rem;
   align-items: center;
   width: 100%;
@@ -241,16 +249,36 @@ details.tabs summary { cursor: pointer; color: var(--slate); font-size: .85rem; 
   text-align: left;
   background: none;
   border: 0;
-  border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
-.row:hover { background: var(--fog); }
 .row .dot { grid-row: span 2; width: .55rem; height: .55rem; border-radius: 50%; background: var(--sleep); }
 .row .t, .row .u { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .u { color: var(--slate); font: .75rem var(--mono); }
+.row .age { grid-column: 3; grid-row: 1 / span 2; color: var(--slate); font-size: .78rem; white-space: nowrap; }
 .row[aria-pressed="true"] { background: var(--lamp-soft); }
 .row[aria-pressed="true"] .dot { background: var(--lamp); }
 .more { padding: .5rem .3rem; color: var(--slate); font-size: .85rem; }
+
+/* search and filters */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem 1rem;
+  margin-bottom: .9rem;
+}
+.search { flex: 1 1 16rem; }
+.search input, .age-pick select {
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: .45rem .7rem;
+}
+.search input { width: 100%; }
+.age-pick { display: inline-flex; align-items: center; gap: .5rem; color: var(--slate); }
+.match-info { color: var(--slate); font-size: .9rem; }
 
 .save-sel {
   margin-top: 1rem;

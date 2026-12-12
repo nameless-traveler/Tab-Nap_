@@ -5,43 +5,16 @@ const assert = require('node:assert/strict');
 // background.js expects the browser's `browser` global and `LSR` to exist.
 global.LSR = require('../extension/lib/lsr.js');
 
-/** A tiny stand-in for Firefox: windows hold ordered tabs; some URLs are refused. */
-function fakeFirefox(refuse = (url) => /^(about|file):/.test(url)) {
-  let nextWin = 100;
-  let nextTab = 1;
-  const wins = new Map();
-  const mkTab = (p, w) => ({ id: nextTab++, windowId: w.id, url: p.url, title: p.title, discarded: !!p.discarded, pinned: !!p.pinned });
-  return {
-    wins,
-    windows: {
-      create: async ({ url }) => {
-        if (refuse(url)) throw new Error('Illegal URL: ' + url);
-        const w = { id: nextWin++, tabs: [] };
-        const t = mkTab({ url }, w);
-        w.tabs.push(t);
-        wins.set(w.id, w);
-        return { id: w.id, tabs: [t] };
-      }
-    },
-    tabs: {
-      create: async (p) => {
-        if (refuse(p.url)) throw new Error('Illegal URL: ' + p.url);
-        const w = wins.get(p.windowId);
-        const t = mkTab(p, w);
-        w.tabs.splice(p.index == null ? w.tabs.length : p.index, 0, t);
-        return t;
-      },
-      query: async ({ windowId }) => wins.get(windowId).tabs.slice(),
-      update: async (id, props) => {
-        for (const w of wins.values()) Object.assign(w.tabs.find((t) => t.id === id) || {}, props);
-      }
-    },
-    runtime: { onMessage: { addListener() {} }, sendMessage: async () => {}, getURL: (p) => 'moz-extension://x/' + p },
-    browserAction: { onClicked: { addListener() {} } }
-  };
+const { makeFirefox } = require('./helpers/fake-firefox.js');
+
+/** Install a fresh fake Firefox as the global `browser`; returns its window map. */
+function fakeFirefox(opts) {
+  const ff = makeFirefox(opts);
+  global.browser = ff.bg;
+  return ff;
 }
 
-global.browser = fakeFirefox();
+fakeFirefox();
 const bg = require('../extension/background.js');
 
 const mkTabs = (n, extra = () => ({})) =>
@@ -51,7 +24,7 @@ const liveOf = (w) => w.tabs.filter((t) => !t.discarded);
 
 test('new window: exactly one tab loads, the rest are discarded, order is preserved', async () => {
   for (const liveAt of [0, 3, 9]) {
-    global.browser = fakeFirefox();
+    fakeFirefox();
     const tabs = mkTabs(10);
     await bg.runRestore([{ label: 'W', loadIndex: liveAt, tabs }], { target: 'window' });
     const [w] = [...global.browser.wins.values()];
@@ -65,7 +38,7 @@ test('new window: exactly one tab loads, the rest are discarded, order is preser
 });
 
 test('pinned tabs stay pinned', async () => {
-  global.browser = fakeFirefox();
+  fakeFirefox();
   const tabs = mkTabs(4, (i) => ({ pinned: i < 2 }));
   await bg.runRestore([{ label: 'W', loadIndex: 0, tabs }], { target: 'window' });
   const [w] = [...global.browser.wins.values()];
@@ -73,7 +46,7 @@ test('pinned tabs stay pinned', async () => {
 });
 
 test('addresses Firefox refuses are skipped and reported; a refused live tab falls back to the next', async () => {
-  global.browser = fakeFirefox();
+  fakeFirefox();
   const tabs = [
     { url: 'about:support', title: 'Support' },
     { url: 'https://ok.example/1', title: 'One' },
@@ -92,7 +65,7 @@ test('addresses Firefox refuses are skipped and reported; a refused live tab fal
 });
 
 test('the chosen live tab is skipped over if it cannot be opened', async () => {
-  global.browser = fakeFirefox((url) => url.endsWith('/bad'));
+  fakeFirefox({ refuse: (url) => url.endsWith('/bad') });
   const tabs = [
     { url: 'https://x.example/a', title: 'a' },
     { url: 'https://x.example/bad', title: 'bad' },
@@ -106,7 +79,7 @@ test('the chosen live tab is skipped over if it cannot be opened', async () => {
 });
 
 test('current-window mode appends after existing tabs, one live tab', async () => {
-  global.browser = fakeFirefox();
+  fakeFirefox();
   const host = { id: 1, tabs: [{ id: 999, windowId: 1, url: 'moz-extension://x/manager', discarded: false }] };
   global.browser.wins.set(1, host);
   const tabs = mkTabs(5);
@@ -116,7 +89,7 @@ test('current-window mode appends after existing tabs, one live tab', async () =
 });
 
 test('several windows in one run, and random choice without loadIndex', async () => {
-  global.browser = fakeFirefox();
+  fakeFirefox();
   await bg.runRestore([{ label: 'A', tabs: mkTabs(20) }, { label: 'B', tabs: mkTabs(7) }], { target: 'window', loadMode: 'random' });
   const wins = [...global.browser.wins.values()];
   assert.equal(wins.length, 2);

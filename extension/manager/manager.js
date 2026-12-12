@@ -1,6 +1,6 @@
 /*
  * Lazy Session Restore: manager page.
- * Loads a session (file or live), lets you pick windows, and asks the
+ * Loads a session (file or live), lets you pick windows and tabs, and asks the
  * background page to restore them lazily. Needs the global `LSR`.
  */
 (function () {
@@ -10,9 +10,10 @@
   var MAX_ROWS = 1500; // rows listed when a window's tabs are expanded
 
   var groups = [];
-  var selected = new Set();
   var running = false;
   var lastSkipped = [];
+  var filter = { text: '', age: 'any' };
+  var searchTimer = null;
 
   function $(sel) { return document.querySelector(sel); }
 
@@ -43,6 +44,19 @@
     catch (e) { return new Date(ms).toLocaleString(); }
   }
 
+  function fmtAgo(ms) {
+    var diff = Math.max(Date.now() - ms, 0);
+    var days = Math.round(diff / 86400000);
+    var hours = Math.round(diff / 3600000);
+    var mins = Math.round(diff / 60000);
+    var rtf = null;
+    try { rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }); } catch (e) { /* old engine */ }
+    if (days >= 60) return rtf ? rtf.format(-Math.round(days / 30), 'month') : Math.round(days / 30) + ' months ago';
+    if (days >= 1) return rtf ? rtf.format(-days, 'day') : days + ' days ago';
+    if (hours >= 1) return rtf ? rtf.format(-hours, 'hour') : hours + ' hours ago';
+    return rtf ? rtf.format(-mins, 'minute') : mins + ' minutes ago';
+  }
+
   function setStatus(msg, kind) {
     var s = $('#status');
     s.textContent = msg || '';
@@ -51,93 +65,173 @@
 
   function loadMode() { return $('input[name="loadMode"]:checked').value; }
   function target() { return $('input[name="target"]:checked').value; }
-  function selectedGroups() { return groups.filter(function (g) { return selected.has(g.id); }); }
 
-  /* ------------------------- which tab loads ------------------------- */
+  /* ---------------------------- selection ---------------------------- */
 
+  function isVisible() { return true; }
+  function visibleGroups() { return groups.filter(isVisible); }
+
+  function selIdx(g) {
+    var out = [];
+    for (var i = 0; i < g.tabs.length; i++) if (g.tabs[i].sel) out.push(i);
+    return out;
+  }
+
+  /** Which tab loads: chosen among the ticked tabs, by the "which tab loads" option. */
   function pickLoadIndex(g) {
+    var idx = selIdx(g);
+    if (!idx.length) return 0;
     var mode = loadMode();
-    if (mode === 'first') return 0;
+    if (mode === 'first') return idx[0];
     if (mode === 'active') {
-      var i = g.tabs.findIndex(function (t) { return t.active; });
-      return i >= 0 ? i : 0;
+      var a = idx.find(function (i) { return g.tabs[i].active; });
+      return a !== undefined ? a : idx[0];
     }
-    return Math.floor(Math.random() * g.tabs.length);
+    return idx[Math.floor(Math.random() * idx.length)];
+  }
+
+  function ensureLive(g) {
+    var t = g.tabs[g.loadIndex];
+    if (!t || !t.sel) g.loadIndex = pickLoadIndex(g);
   }
 
   function rollLoadIndexes() {
     groups.forEach(function (g) { g.loadIndex = pickLoadIndex(g); });
   }
 
+  function afterChange(g) {
+    ensureLive(g);
+    refreshGroup(g);
+    updateSummary();
+  }
+
+  function setAll(list, value) {
+    list.forEach(function (g) { g.tabs.forEach(function (t) { t.sel = value; }); });
+    list.forEach(function (g) { ensureLive(g); refreshGroup(g); });
+    updateSummary();
+  }
+
+  /** Tabs of the visible windows that pass the current search and age filter. */
+  function setMatching(value) {
+    var now = Date.now();
+    visibleGroups().forEach(function (g) {
+      g.tabs.forEach(function (t) {
+        if (LSR.tabMatches(t, filter.text, filter.age, now)) t.sel = value;
+      });
+      ensureLive(g);
+      refreshGroup(g);
+    });
+    updateSummary();
+  }
+
+  function isFiltering() { return filter.text.trim() !== '' || filter.age !== 'any'; }
+
+  /** What the restore/export acts on: only ticked tabs, only windows with some. */
+  function collectSelected() {
+    return visibleGroups().map(function (g) {
+      var sub = g.tabs.filter(function (t) { return t.sel; });
+      if (!sub.length) return null;
+      var live = sub.indexOf(g.tabs[g.loadIndex]);
+      return { group: g, tabs: sub, loadIndex: live < 0 ? 0 : live };
+    }).filter(Boolean);
+  }
+
   /* ----------------------------- rendering ---------------------------- */
 
-  function fillStrip(strip, g) {
-    var n = Math.min(g.tabs.length, MAX_TICKS);
-    var lit = Math.min(n - 1, Math.floor((g.loadIndex * n) / g.tabs.length));
+  function fillStrip(strip, g, idx) {
+    var n = Math.min(idx.length, MAX_TICKS);
+    var pos = idx.indexOf(g.loadIndex);
+    var lit = pos < 0 ? -1 : Math.min(n - 1, Math.floor((pos * n) / idx.length));
     var ticks = [];
     for (var k = 0; k < n; k++) ticks.push(h('i', { class: k === lit ? 'awake' : '' }));
     strip.replaceChildren.apply(strip, ticks);
   }
 
-  function renderRows(g, strip) {
+  function refreshGroup(g) {
+    var ui = g.ui;
+    if (!ui) return;
+    var idx = selIdx(g);
+    ui.cb.checked = idx.length === g.tabs.length;
+    ui.cb.indeterminate = idx.length > 0 && idx.length < g.tabs.length;
+    ui.li.classList.toggle('on', idx.length > 0);
+    ui.count.textContent = idx.length === g.tabs.length
+      ? plural(g.tabs.length, 'tab')
+      : idx.length.toLocaleString() + ' of ' + plural(g.tabs.length, 'tab') + ' selected';
+    fillStrip(ui.strip, g, idx);
+    if (ui.rows) {
+      ui.rows.forEach(function (r, i) {
+        r.cb.checked = !!g.tabs[i].sel;
+        r.btn.setAttribute('aria-pressed', String(i === g.loadIndex));
+      });
+    }
+  }
+
+  function renderRow(g, i) {
+    var t = g.tabs[i];
+    var cb = h('input', { type: 'checkbox', class: 'tcb', 'aria-label': 'Restore this tab' });
+    cb.checked = !!t.sel;
+    var btn = h('button', { type: 'button', class: 'row', title: 'Make this the tab that loads', 'aria-pressed': String(i === g.loadIndex) },
+      h('span', { class: 'dot' }),
+      h('span', { class: 't', text: t.title || t.url }),
+      h('span', { class: 'u', text: t.url }),
+      t.lastAccessed ? h('span', { class: 'age', text: fmtAgo(t.lastAccessed) }) : null);
+    cb.addEventListener('change', function () { t.sel = cb.checked; afterChange(g); });
+    btn.addEventListener('click', function () { t.sel = true; g.loadIndex = i; afterChange(g); });
+    g.ui.rows.set(i, { cb: cb, btn: btn });
+    return h('li', { class: 'trow' }, cb, btn);
+  }
+
+  /** (Re)build the tab list of one window, honouring the search and age filter. */
+  function renderRows(g) {
+    var ui = g.ui;
+    if (!ui) return;
     var ul = h('ul', { class: 'rows' });
-    var shown = Math.min(g.tabs.length, MAX_ROWS);
-    for (var i = 0; i < shown; i++) {
-      var t = g.tabs[i];
-      ul.append(h('li', {},
-        h('button', { type: 'button', class: 'row', dataset: { i: i }, 'aria-pressed': String(i === g.loadIndex) },
-          h('span', { class: 'dot' }),
-          h('span', { class: 't', text: t.title || t.url }),
-          h('span', { class: 'u', text: t.url }))));
+    ui.rows = new Map();
+    var now = Date.now();
+    var total = 0;
+    var shown = 0;
+    for (var i = 0; i < g.tabs.length; i++) {
+      if (isFiltering() && !LSR.tabMatches(g.tabs[i], filter.text, filter.age, now)) continue;
+      total++;
+      if (shown >= MAX_ROWS) continue;
+      shown++;
+      ul.append(renderRow(g, i));
     }
-    if (g.tabs.length > shown) {
-      ul.append(h('li', { class: 'more', text: (g.tabs.length - shown).toLocaleString() + ' more tabs are not listed here but will still be restored.' }));
+    if (total > shown) {
+      ul.append(h('li', { class: 'more', text: (total - shown).toLocaleString() + ' more tabs are not listed here but are still part of the selection.' }));
     }
-    ul.addEventListener('click', function (e) {
-      var b = e.target.closest('button.row');
-      if (!b) return;
-      g.loadIndex = Number(b.dataset.i);
-      ul.querySelectorAll('button.row').forEach(function (r) { r.setAttribute('aria-pressed', String(r === b)); });
-      fillStrip(strip, g);
-    });
-    return ul;
+    if (ui.rowsEl) ui.rowsEl.replaceWith(ul); else ui.details.append(ul);
+    ui.rowsEl = ul;
   }
 
   function renderGroup(g) {
     var cbId = 'cb-' + g.id;
     var cb = h('input', { type: 'checkbox', id: cbId });
-    cb.checked = selected.has(g.id);
-
     var strip = h('span', { class: 'strip', 'aria-hidden': 'true' });
-    fillStrip(strip, g);
+    var count = h('span', { class: 'count' });
 
     var firstTab = g.tabs.find(function (t) { return t.active; }) || g.tabs[0];
     var noteText = g.note || firstTab.title || firstTab.url;
     var sub = h('div', { class: 'win-sub' },
-      h('span', { class: 'count', text: plural(g.tabs.length, 'tab') }),
+      count,
       g.closedAt ? h('span', { text: 'Closed ' + fmtDate(g.closedAt) }) : null,
       h('span', { class: 'note-text', text: noteText }));
 
     var details = h('details', { class: 'tabs' }, h('summary', { text: 'Show tabs' }));
-    var rendered = false;
-    details.addEventListener('toggle', function () {
-      if (details.open && !rendered) {
-        rendered = true;
-        details.append(renderRows(g, strip));
-      }
-    });
-
-    var li = h('li', { class: 'win' + (cb.checked ? ' on' : '') },
+    var li = h('li', { class: 'win' },
       h('div', { class: 'win-head' },
         cb,
         h('div', {}, h('label', { class: 'win-name', for: cbId, text: g.label }), sub),
         strip),
       details);
 
+    g.ui = { li: li, cb: cb, count: count, strip: strip, details: details, rows: null, rowsEl: null };
+    details.addEventListener('toggle', function () {
+      if (details.open && !g.ui.rowsEl) renderRows(g);
+    });
     cb.addEventListener('change', function () {
-      if (cb.checked) selected.add(g.id); else selected.delete(g.id);
-      li.classList.toggle('on', cb.checked);
-      updateSummary();
+      g.tabs.forEach(function (t) { t.sel = cb.checked; });
+      afterChange(g);
     });
     return li;
   }
@@ -145,33 +239,76 @@
   function renderList() {
     var ul = $('#windows');
     ul.replaceChildren.apply(ul, groups.map(renderGroup));
+    groups.forEach(refreshGroup);
   }
 
   function updateSummary() {
-    var sel = selectedGroups();
-    var tabs = sel.reduce(function (n, g) { return n + g.tabs.length; }, 0);
+    var wins = 0;
+    var tabs = 0;
+    visibleGroups().forEach(function (g) {
+      var n = selIdx(g).length;
+      if (n) { wins++; tabs += n; }
+    });
     var summary = $('#summary');
-    if (!sel.length) {
-      summary.textContent = 'Nothing selected yet. Tick the windows you want back.';
+    if (!tabs) {
+      summary.textContent = 'Nothing selected yet. Tick the windows or tabs you want back.';
     } else {
-      var live = sel.length;
-      summary.textContent = plural(sel.length, 'window') + ' selected with ' + plural(tabs, 'tab') + '. ' +
-        plural(live, 'tab') + ' will load now; ' + Math.max(tabs - live, 0).toLocaleString() + ' will wait until you click them.';
+      summary.textContent = plural(tabs, 'tab') + ' selected in ' + plural(wins, 'window') + '. ' +
+        plural(wins, 'tab') + ' will load now; ' + (tabs - wins).toLocaleString() + ' will wait until you click them.';
     }
-    $('#restore').disabled = running || !sel.length;
-    $('#save-json').disabled = !sel.length;
-    $('#save-html').disabled = !sel.length;
+    $('#restore').disabled = running || !tabs;
+    $('#save-json').disabled = !tabs;
+    $('#save-html').disabled = !tabs;
+  }
+
+  /** Apply the search text and age choice: hide windows with no match, open the ones with some. */
+  function applyFilter() {
+    var active = isFiltering();
+    var now = Date.now();
+    var winHits = 0;
+    var tabHits = 0;
+    groups.forEach(function (g) {
+      if (!g.ui) return;
+      var hits = 0;
+      if (active) {
+        for (var i = 0; i < g.tabs.length; i++) {
+          if (LSR.tabMatches(g.tabs[i], filter.text, filter.age, now)) hits++;
+        }
+      }
+      var show = isVisible(g) && (!active || hits > 0);
+      g.ui.li.hidden = !show;
+      if (show && active) {
+        winHits++;
+        tabHits += hits;
+        g.ui.details.open = true;
+        renderRows(g);
+      } else if (g.ui.rowsEl) {
+        renderRows(g);
+      }
+    });
+    $('#match-info').textContent = active ? plural(tabHits, 'matching tab') + ' in ' + plural(winHits, 'window') : '';
+    $('#match-actions').hidden = !active;
   }
 
   function showGroups(list, note, preselect) {
+    list.forEach(function (g) {
+      var on = !!preselect(g);
+      g.tabs.forEach(function (t) { t.sel = on; });
+    });
     groups = list;
-    selected = new Set(list.filter(preselect).map(function (g) { return g.id; }));
+    filter = { text: '', age: 'any' };
+    $('#q').value = '';
+    $('#age').value = 'any';
+    $('#age-wrap').hidden = !list.some(function (g) {
+      return g.tabs.some(function (t) { return t.lastAccessed; });
+    });
     rollLoadIndexes();
     $('#source-note').textContent = note;
     $('#picker').hidden = false;
     $('#bar').hidden = false;
     $('#result').hidden = true;
     renderList();
+    applyFilter();
     updateSummary();
     var smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     $('#picker').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
@@ -202,6 +339,13 @@
     }
   }
 
+  function liveTab(t) {
+    var tab = { url: t.url, title: t.title || '', pinned: !!t.pinned, active: !!t.active };
+    var used = LSR.toMillis(t.lastAccessed);
+    if (used) tab.lastAccessed = used;
+    return tab;
+  }
+
   async function readLive() {
     var own = browser.runtime.getURL('');
     var list = [];
@@ -210,7 +354,7 @@
     wins.forEach(function (w) {
       var tabs = (w.tabs || [])
         .filter(function (t) { return t.url && t.url.indexOf(own) !== 0; })
-        .map(function (t) { return { url: t.url, title: t.title || '', pinned: !!t.pinned, active: !!t.active }; });
+        .map(liveTab);
       if (tabs.length) list.push({ kind: 'open', label: 'Open window ' + (++n), tabs: tabs });
     });
     var closed = [];
@@ -220,9 +364,7 @@
     var c = 0;
     closed.forEach(function (s) {
       if (!s.window || !Array.isArray(s.window.tabs)) return;
-      var tabs = s.window.tabs
-        .filter(function (t) { return t.url; })
-        .map(function (t) { return { url: t.url, title: t.title || '', pinned: !!t.pinned, active: !!t.active }; });
+      var tabs = s.window.tabs.filter(function (t) { return t.url; }).map(liveTab);
       if (!tabs.length) return;
       var g = { kind: 'closed', label: 'Closed window ' + (++c), tabs: tabs };
       var when = LSR.toMillis(s.lastModified);
@@ -273,6 +415,12 @@
     else download('firefox-session-' + stamp() + '.html', LSR.toHtml(list), 'text/html');
   }
 
+  function exportSelected(fmt) {
+    exportGroups(collectSelected().map(function (s) {
+      return Object.assign({}, s.group, { tabs: s.tabs });
+    }), fmt);
+  }
+
   async function backupLive(fmt) {
     try {
       var list = await readLive();
@@ -294,14 +442,14 @@
   }
 
   async function startRestore() {
-    var sel = selectedGroups();
+    var sel = collectSelected();
     if (!sel.length) return;
     var win = await browser.windows.getCurrent();
-    var payload = sel.map(function (g) {
+    var payload = sel.map(function (s) {
       return {
-        label: g.label,
-        loadIndex: g.loadIndex,
-        tabs: g.tabs.map(function (t) { return { url: t.url, title: t.title, pinned: t.pinned, active: t.active }; })
+        label: s.group.label,
+        loadIndex: s.loadIndex,
+        tabs: s.tabs.map(function (t) { return { url: t.url, title: t.title, pinned: t.pinned, active: t.active }; })
       };
     });
     $('#result').hidden = true;
@@ -401,26 +549,30 @@
     $('#backup-json').addEventListener('click', function () { backupLive('json'); });
     $('#backup-html').addEventListener('click', function () { backupLive('html'); });
 
-    $('#sel-all').addEventListener('click', function () {
-      selected = new Set(groups.map(function (g) { return g.id; }));
-      renderList();
-      updateSummary();
+    $('#sel-all').addEventListener('click', function () { setAll(visibleGroups(), true); });
+    $('#sel-none').addEventListener('click', function () { setAll(visibleGroups(), false); });
+    $('#match-on').addEventListener('click', function () { setMatching(true); });
+    $('#match-off').addEventListener('click', function () { setMatching(false); });
+
+    $('#q').addEventListener('input', function (e) {
+      clearTimeout(searchTimer);
+      var value = e.target.value;
+      searchTimer = setTimeout(function () { filter.text = value; applyFilter(); }, 120);
     });
-    $('#sel-none').addEventListener('click', function () {
-      selected = new Set();
-      renderList();
-      updateSummary();
+    $('#age').addEventListener('change', function (e) {
+      filter.age = e.target.value;
+      applyFilter();
     });
 
     document.querySelectorAll('input[name="loadMode"]').forEach(function (r) {
       r.addEventListener('change', function () {
         rollLoadIndexes();
-        renderList();
+        groups.forEach(refreshGroup);
       });
     });
 
-    $('#save-json').addEventListener('click', function () { exportGroups(selectedGroups(), 'json'); });
-    $('#save-html').addEventListener('click', function () { exportGroups(selectedGroups(), 'html'); });
+    $('#save-json').addEventListener('click', function () { exportSelected('json'); });
+    $('#save-html').addEventListener('click', function () { exportSelected('html'); });
 
     $('#restore').addEventListener('click', startRestore);
     $('#stop').addEventListener('click', function () { browser.runtime.sendMessage({ type: 'lsr-cancel' }); });

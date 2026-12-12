@@ -11,6 +11,9 @@ import lz4.block
 
 here = os.path.dirname(os.path.abspath(__file__))
 
+BASE = 1796716000000          # "now" for the fixture: 3 days apart per article tab
+DAY = 86400000
+
 def tab(url, title, extra=None, history=()):
     entries = [{"url": u, "title": t} for u, t in history] + [{"url": url, "title": title}]
     t = {"entries": entries, "index": len(entries), "userContextId": 0, "hidden": False}
@@ -37,7 +40,7 @@ session = {
         {   # big closed window: repetitive on purpose so lz4 produces back-references
             "title": "Big closed window", "closedAt": 1796716650685, "selected": 40,
             "tabs": [tab("https://example.com/articles/%d" % i, "Article number %d about lazy loading" % i,
-                         {"userContextId": 1} if i == 7 else None) for i in range(1, 61)]
+                         dict({"lastAccessed": BASE - i * 3 * DAY}, **({"userContextId": 1} if i == 7 else {}))) for i in range(1, 61)]
                     + [tab("about:reader?url=https%3A%2F%2Freader.example%2Fpost", "Reader view")],
         },
         {"title": "Tiny", "closedAt": 1796658025603, "selected": 1, "tabs": [tab("https://tiny.example/", "Tiny")]},
