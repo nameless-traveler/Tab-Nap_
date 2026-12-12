@@ -6,9 +6,9 @@ Firefox's own *Restore previous session* / *Reopen all tabs* loads (or tries to 
 
 ## What it does
 
-1. You give it a session: a file, or the live session of the Firefox you are running.
+1. You give it a session: a file, the live session of the Firefox you are running, or one of the snapshots the extension keeps for you.
 2. It lists every window it finds (*Open window 1*, *Closed window 1*, *Closed window 2* …) with a tab count and a small tab strip.
-3. You tick the windows you want back.
+3. You tick the windows (or just some of their tabs) you want back.
 4. It opens each one as a new window, with one tab loading and every other tab **discarded** (shown in the tab bar, nothing loaded, almost no memory used).
 
 Tab order, pinned state and titles are kept. You can restore whole windows or only the tabs you tick, and you choose which tab loads: a random one, the one that was active, the first one, or any tab you click in the list.
@@ -139,7 +139,7 @@ Firefox's session files use Mozilla's `mozLz40` container (an LZ4 block with a s
 - **Back/forward history is not restored.** The WebExtension API cannot write history entries; each tab restarts with just its current page.
 - **Container tabs open in the default container** unless you tick the container option. It only works for containers that still exist with the same id in the current profile.
 - **`about:` pages, `file:` pages and similar are skipped** (e.g. `about:support`). Firefox does not let extensions open them. They are listed after the restore so you can open them by hand. `about:reader` tabs are converted back to the original article address.
-- **Firefox only remembers a few closed windows** in a live session (3 by default; raise `browser.sessionstore.max_windows_undo` in `about:config`), and forgets them on restart. For older windows, use the session file.
+- **Firefox only remembers a few closed windows** in a live session (3 by default; raise `browser.sessionstore.max_windows_undo` in `about:config`), and forgets them on restart. For older windows, use a saved snapshot or the session file.
 - **Tab groups, window size and position** are not restored.
 - The Session History Scrounger HTML has no "active tab" information, so *The one that was active* loads the first tab for those files.
 
