@@ -18,6 +18,9 @@ function makeFirefox(opts = {}) {
   const bgListeners = [];
   const pageListeners = [];
 
+  const checkStore = (id) => {
+    if (id && !containers.includes(id)) throw new Error('No cookie store exists with ID ' + id);
+  };
   const mkTab = (p, w) => ({
     id: nextTab++,
     windowId: w.id,
@@ -41,6 +44,7 @@ function makeFirefox(opts = {}) {
     windows: {
       create: async ({ url, cookieStoreId }) => {
         if (refuse(url)) throw new Error('Illegal URL: ' + url);
+        checkStore(cookieStoreId);
         const w = { id: nextWin++, tabs: [] };
         const t = mkTab({ url, cookieStoreId }, w);
         w.tabs.push(t);
@@ -54,6 +58,7 @@ function makeFirefox(opts = {}) {
     tabs: {
       create: async (p) => {
         if (refuse(p.url)) throw new Error('Illegal URL: ' + p.url);
+        checkStore(p.cookieStoreId);
         const w = wins.get(p.windowId);
         const t = mkTab(p, w);
         w.tabs.splice(p.index == null ? w.tabs.length : p.index, 0, t);
@@ -68,8 +73,10 @@ function makeFirefox(opts = {}) {
       }
     },
     sessions: { getRecentlyClosed: async () => opts.recentlyClosed || [] },
-    contextualIdentities: { query: async () => containers.map((id) => ({ cookieStoreId: id })) },
-    permissions: { request: async () => true, contains: async () => true },
+    permissions: {
+      request: async (req) => { (opts.requested = opts.requested || []).push(req); return opts.deny ? false : true; },
+      contains: async () => !!opts.granted
+    },
     browserAction: { onClicked: { addListener() {} } }
   };
 

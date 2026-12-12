@@ -139,3 +139,36 @@ test('the loading tab moves on when the chosen one is skipped as already open', 
   assert.equal(liveOf(w).length, 1);
   assert.equal(liveOf(w)[0].url, 'https://site.example/2');
 });
+
+test('container tabs go back into their containers; a missing container falls back to the default', async () => {
+  fakeFirefox({ containers: ['firefox-container-1'] });
+  const tabs = [
+    { url: 'https://c.example/0', title: 'plain' },
+    { url: 'https://c.example/1', title: 'in container 1', containerId: 1 },
+    { url: 'https://c.example/2', title: 'container 9 is gone', containerId: 9 },
+    { url: 'https://c.example/3', title: 'also container 1', containerId: 1 }
+  ];
+  await bg.runRestore([{ label: 'W', loadIndex: 1, tabs }], { target: 'window', containers: true });
+  const [w] = [...global.browser.wins.values()];
+  assert.deepEqual(w.tabs.map((t) => t.cookieStoreId), [undefined, 'firefox-container-1', undefined, 'firefox-container-1']);
+  const s = bg.getState();
+  assert.equal(s.inContainer, 2);
+  assert.equal(s.containerFallback, 1);
+  assert.equal(s.skipped.length, 0, 'a missing container never costs a tab');
+});
+
+test('container ids are ignored unless the option is on', async () => {
+  fakeFirefox({ containers: ['firefox-container-1'] });
+  await bg.runRestore([{ label: 'W', loadIndex: 0, tabs: [{ url: 'https://c.example/1', containerId: 1 }, { url: 'https://c.example/2', containerId: 1 }] }], { target: 'window' });
+  const [w] = [...global.browser.wins.values()];
+  assert.deepEqual(w.tabs.map((t) => t.cookieStoreId), [undefined, undefined]);
+  assert.equal(bg.getState().inContainer, 0);
+});
+
+test('when containers are switched off in Firefox everything still opens', async () => {
+  const ff = fakeFirefox(); // no containers exist: Firefox refuses every container id
+  await bg.runRestore([{ label: 'W', loadIndex: 0, tabs: [{ url: 'https://c.example/1', containerId: 1 }, { url: 'https://c.example/2' }] }], { target: 'window', containers: true });
+  const [w] = [...ff.wins.values()];
+  assert.equal(w.tabs.length, 2);
+  assert.equal(bg.getState().containerFallback, 1);
+});

@@ -102,3 +102,45 @@ test('already-open tabs are skipped by default and reported', async () => {
   assert.match(p.$('#skipped-sum').textContent, /1 tab skipped/);
   assert.match(p.$('#skipped-reasons').textContent, /already open in Firefox/);
 });
+
+test('container option appears only for files with container tabs, asks permission, and restores into the container', async () => {
+  const opts = { now: NOW, containers: ['firefox-container-1'] };
+  const p = bootManager(opts);
+  await p.drop('scrounger.html'); // has a container tab too, so the option shows
+  assert.ok(!p.$('#containers-wrap').hidden);
+  await p.drop('recovery.jsonlz4');
+  assert.ok(!p.$('#containers-wrap').hidden);
+  assert.equal(p.$('#use-containers').checked, false, 'off until the person turns it on');
+
+  p.$('#use-containers').click();
+  await p.wait(30);
+  assert.equal(p.$('#use-containers').checked, true);
+  assert.equal(JSON.stringify(opts.requested), JSON.stringify([{ permissions: ['cookies'] }]), 'asks only when the box is ticked');
+
+  p.$('#sel-none').click();
+  await p.search('articles/7');
+  p.$('#match-on').click(); // article 7 is the container tab
+  p.$('#restore').click();
+  await p.wait(300);
+  const w = [...p.ff.wins.values()][0];
+  assert.equal(w.tabs.length, 1);
+  assert.equal(w.tabs[0].cookieStoreId, 'firefox-container-1');
+  assert.match(p.$('#result-text').textContent, /1 tab opened in their original containers/);
+});
+
+test('files without container tabs do not show the container option; refusing the permission unticks it', async () => {
+  const p = bootManager({ now: NOW, deny: true });
+  await p.drop('recovery.jsonlz4');
+  p.$('#use-containers').click();
+  await p.wait(30);
+  assert.equal(p.$('#use-containers').checked, false);
+  assert.match(p.$('#status').textContent, /default container/);
+
+  const q = bootManager({ now: NOW });
+  const buf = Buffer.from('https://a.example/1\nhttps://a.example/2\n');
+  const ev = new q.w.Event('drop', { cancelable: true });
+  ev.dataTransfer = { files: [{ name: 'list.txt', arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length) }] };
+  q.w.dispatchEvent(ev);
+  await q.wait(120);
+  assert.ok(q.$('#containers-wrap').hidden);
+});

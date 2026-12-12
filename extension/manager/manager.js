@@ -8,6 +8,7 @@
 
   var MAX_TICKS = 48; // ticks drawn in a window's tab strip
   var MAX_ROWS = 1500; // rows listed when a window's tabs are expanded
+  var CONTAINER_PERMS = { permissions: ['cookies'] };
 
   var groups = [];
   var running = false;
@@ -303,6 +304,7 @@
       return g.tabs.some(function (t) { return t.lastAccessed; });
     });
     rollLoadIndexes();
+    updateContainerOption();
     $('#source-note').textContent = note;
     $('#picker').hidden = false;
     $('#bar').hidden = false;
@@ -312,6 +314,32 @@
     updateSummary();
     var smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     $('#picker').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  }
+
+  /* ------------------------------ containers --------------------------- */
+
+  /** Offer the container option only when the loaded tabs include container tabs. */
+  function updateContainerOption() {
+    var any = countContainers(groups) > 0;
+    $('#containers-wrap').hidden = !any;
+    var box = $('#use-containers');
+    box.checked = false;
+    if (any) {
+      // If the permissions were granted on an earlier visit, keep the option on.
+      browser.permissions.contains(CONTAINER_PERMS).then(function (has) { box.checked = !!has; }).catch(function () {});
+    }
+  }
+
+  async function onContainerToggle(e) {
+    if (!e.target.checked) return;
+    var granted = false;
+    try { granted = await browser.permissions.request(CONTAINER_PERMS); } catch (err) { /* treated as denied */ }
+    if (!granted) {
+      e.target.checked = false;
+      setStatus('Without that permission, container tabs open in the default container.', 'error');
+    } else {
+      setStatus('');
+    }
   }
 
   /* ------------------------------ sources ----------------------------- */
@@ -331,7 +359,7 @@
       var total = res.groups.reduce(function (n, g) { return n + g.tabs.length; }, 0);
       var note = file.name + ' (' + res.via + ') holds ' + plural(res.groups.length, 'window') + ' and ' + plural(total, 'tab') + '.';
       var cont = countContainers(res.groups);
-      if (cont) note += ' ' + plural(cont, 'tab') + ' came from container tabs and will open in the default container.';
+      if (cont) note += ' ' + plural(cont, 'tab') + ' came from container tabs. Tick "Open container tabs in their original containers" below to keep them there; otherwise they open in the default container.';
       setStatus('');
       showGroups(res.groups, note, function () { return true; });
     } catch (e) {
@@ -449,7 +477,7 @@
       return {
         label: s.group.label,
         loadIndex: s.loadIndex,
-        tabs: s.tabs.map(function (t) { return { url: t.url, title: t.title, pinned: t.pinned, active: t.active }; })
+        tabs: s.tabs.map(function (t) { return { url: t.url, title: t.title, pinned: t.pinned, active: t.active, containerId: t.containerId }; })
       };
     });
     $('#result').hidden = true;
@@ -459,7 +487,8 @@
       var res = await browser.runtime.sendMessage({
         type: 'lsr-restore',
         groups: payload,
-        options: { target: target(), windowId: win.id, loadMode: loadMode(), skipOpen: $('#skip-open').checked }
+        options: { target: target(), windowId: win.id, loadMode: loadMode(), skipOpen: $('#skip-open').checked,
+          containers: $('#use-containers').checked && !$('#containers-wrap').hidden }
       });
       if (!res || !res.ok) throw new Error((res && res.error) || 'The background page did not answer.');
     } catch (e) {
@@ -490,6 +519,11 @@
     $('#result-text').textContent =
       'Opened ' + plural(opened, 'tab') + ': ' + (s.loaded || 0).toLocaleString() + ' loading now and ' +
       (s.waiting || 0).toLocaleString() + ' waiting. Click a waiting tab in the tab bar to load it.';
+
+    var boxes = [];
+    if (s.inContainer) boxes.push(plural(s.inContainer, 'tab') + ' opened in their original containers.');
+    if (s.containerFallback) boxes.push(plural(s.containerFallback, 'tab') + ' opened in the default container because their container no longer exists.');
+    if (boxes.length) $('#result-text').textContent += ' ' + boxes.join(' ');
 
     var errs = $('#result-errors');
     errs.replaceChildren.apply(errs, (s.errors || []).map(function (e) { return h('li', { text: e }); }));
@@ -577,6 +611,7 @@
     $('#restore').addEventListener('click', startRestore);
     $('#stop').addEventListener('click', function () { browser.runtime.sendMessage({ type: 'lsr-cancel' }); });
     $('#copy-skipped').addEventListener('click', copySkipped);
+    $('#use-containers').addEventListener('change', onContainerToggle);
 
     browser.runtime.onMessage.addListener(function (msg) {
       if (msg && msg.type === 'lsr-progress') renderProgress(msg.state);

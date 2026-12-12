@@ -25,6 +25,8 @@ function freshState() {
     windowsDone: 0,
     loaded: 0, // opened normally (loading now)
     waiting: 0, // opened discarded (waiting for a click)
+    inContainer: 0, // opened in their original container
+    containerFallback: 0, // wanted a container that does not exist, opened in the default one
     skipped: [], // { url, title, group, reason }
     errors: []
   };
@@ -78,6 +80,35 @@ function chooseLive(group, loadMode) {
   return Math.floor(Math.random() * tabs.length);
 }
 
+/** Open a tab; if its container is refused, open it in the default container instead. */
+async function createTab(props) {
+  try {
+    const tab = await browser.tabs.create(props);
+    if (props.cookieStoreId) state.inContainer++;
+    return tab;
+  } catch (e) {
+    if (!props.cookieStoreId) throw e;
+    const plain = Object.assign({}, props);
+    delete plain.cookieStoreId;
+    const tab = await browser.tabs.create(plain);
+    state.containerFallback++;
+    return tab;
+  }
+}
+
+async function createWindow(url, cookieStoreId) {
+  if (!cookieStoreId) return browser.windows.create({ url: url });
+  try {
+    const win = await browser.windows.create({ url: url, cookieStoreId: cookieStoreId });
+    state.inContainer++;
+    return win;
+  } catch (e) {
+    const win = await browser.windows.create({ url: url });
+    state.containerFallback++;
+    return win;
+  }
+}
+
 async function restoreGroup(group, opts) {
   const tabs = group.tabs;
   const liveK = chooseLive(group, opts.loadMode);
@@ -94,7 +125,7 @@ async function restoreGroup(group, opts) {
     for (let n = 0; n < tabs.length; n++) {
       const k = (liveK + n) % tabs.length;
       try {
-        const win = await browser.windows.create({ url: tabs[k].url });
+        const win = await createWindow(tabs[k].url, tabs[k].cookieStoreId);
         windowId = win.id;
         if (tabs[k].pinned) {
           try {
@@ -136,12 +167,13 @@ async function restoreGroup(group, opts) {
       pinned: !!t.pinned,
       index: inNewWindow ? (k < liveCreated ? before : count) : nextIndex
     };
+    if (t.cookieStoreId) props.cookieStoreId = t.cookieStoreId;
     if (!isLive) {
       props.discarded = true; // appears in the tab bar, loads nothing
       if (t.title) props.title = t.title;
     }
     try {
-      await browser.tabs.create(props);
+      await createTab(props);
       if (inNewWindow) {
         count++;
         if (k < liveCreated) before++;
@@ -194,7 +226,10 @@ async function runRestore(groups, options) {
         skipTab({ url: p.url, title: t.title }, g.label, 'repeated in the same window');
       } else {
         seen.add(p.url);
-        tabs.push({ i: i, url: p.url, title: t.title || '', pinned: !!t.pinned, active: !!t.active });
+        const tab = { i: i, url: p.url, title: t.title || '', pinned: !!t.pinned, active: !!t.active };
+        // Firefox refuses a container that no longer exists; createTab then falls back.
+        if (options && options.containers && t.containerId > 0) tab.cookieStoreId = 'firefox-container-' + t.containerId;
+        tabs.push(tab);
       }
     });
     if (tabs.length) prepared.push({ label: g.label, tabs: tabs, loadIndex: g.loadIndex });

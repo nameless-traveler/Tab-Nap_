@@ -80,7 +80,7 @@ Two things to know. The Scrounger's list only holds each tab's current page and 
 
 ## Install
 
-Firefox only runs unsigned extensions temporarily, so pick one of these:
+Requires desktop Firefox 120 or newer. Firefox only runs unsigned extensions temporarily, so pick one of these:
 
 **Quick try (lasts until you restart Firefox)**
 1. Open `about:debugging#/runtime/this-firefox`
@@ -105,6 +105,7 @@ Firefox only runs unsigned extensions temporarily, so pick one of these:
    - **Search** finds tabs by title or address across every window (all words must match). Windows with no match are hidden. **Select matching** and **Unselect matching** then act on exactly the tabs you see.
    - **Last used** narrows the list by when you last used a tab (past day, week, month, 3 months, or older). It is available for Firefox session files and for *Read current session*, because those record it. This is handy for leaving old tabs behind.
 4. Choose **A new window for each selection** (default) or **In this window**. Leave **Skip tabs that are already open or repeated** ticked to avoid duplicates: a tab whose address is already open in any Firefox window is not opened again, and a window never gets the same address twice. Untick it to restore everything exactly as saved.
+   If the file contains tabs from Firefox containers, a **Open container tabs in their original containers** option appears. Ticking it asks Firefox for one extra permission (see below); a tab whose container no longer exists opens in the default container instead of being lost.
 5. Press **Restore selected windows**. A progress bar shows each tab as it is created; **Stop** cancels. Restoring continues in the background even if you close the manager tab.
 
 Skipped tabs are listed afterwards with the reason, plus a *Copy addresses* button so nothing is lost.
@@ -118,7 +119,7 @@ Firefox's session files use Mozilla's `mozLz40` container (an LZ4 block with a s
 ## Limitations
 
 - **Back/forward history is not restored.** The WebExtension API cannot write history entries; each tab restarts with just its current page.
-- **Container tabs open in the default container.** The extension notes how many tabs this affects when you load a file.
+- **Container tabs open in the default container** unless you tick the container option. It only works for containers that still exist with the same id in the current profile.
 - **`about:` pages, `file:` pages and similar are skipped** (e.g. `about:support`). Firefox does not let extensions open them. They are listed after the restore so you can open them by hand. `about:reader` tabs are converted back to the original article address.
 - **Firefox only remembers a few closed windows** in a live session (3 by default; raise `browser.sessionstore.max_windows_undo` in `about:config`), and forgets them on restart. For older windows, use the session file.
 - **Tab groups, window size and position** are not restored.
@@ -128,6 +129,10 @@ Firefox's session files use Mozilla's `mozLz40` container (an LZ4 block with a s
 
 - `tabs`: read the titles and addresses of your tabs (for backups) and create tabs.
 - `sessions`: read recently closed windows.
+
+Optional, asked for only when you tick *Open container tabs in their original containers*:
+
+- `cookies`: required by Firefox to open a tab inside a container. Firefox shows no warning for it, and the extension does not read or change any cookie.
 
 The extension makes no network requests and has no analytics. Files you load are read in the page and never uploaded.
 
