@@ -166,13 +166,36 @@ async function runRestore(groups, options) {
     loadMode: options && options.loadMode
   };
 
+  // Addresses that are already open in Firefox (the manager tab does not count).
+  let openUrls = null;
+  if (options && options.skipOpen) {
+    openUrls = new Set();
+    try {
+      const own = browser.runtime.getURL('');
+      (await browser.tabs.query({})).forEach(function (t) {
+        if (t.url && t.url.indexOf(own) !== 0) openUrls.add(t.url);
+      });
+    } catch (e) {
+      /* without the list we simply skip nothing */
+    }
+  }
+
   const prepared = [];
   for (const g of Array.isArray(groups) ? groups : []) {
     const tabs = [];
+    const seen = new Set();
     (Array.isArray(g.tabs) ? g.tabs : []).forEach(function (t, i) {
       const p = LSR.prepareUrl(t && t.url);
-      if (p.ok) tabs.push({ i: i, url: p.url, title: t.title || '', pinned: !!t.pinned, active: !!t.active });
-      else skipTab({ url: t && t.url, title: t && t.title }, g.label, p.reason);
+      if (!p.ok) {
+        skipTab({ url: t && t.url, title: t && t.title }, g.label, p.reason);
+      } else if (openUrls && openUrls.has(p.url)) {
+        skipTab({ url: p.url, title: t.title }, g.label, 'already open in Firefox');
+      } else if (openUrls && seen.has(p.url)) {
+        skipTab({ url: p.url, title: t.title }, g.label, 'repeated in the same window');
+      } else {
+        seen.add(p.url);
+        tabs.push({ i: i, url: p.url, title: t.title || '', pinned: !!t.pinned, active: !!t.active });
+      }
     });
     if (tabs.length) prepared.push({ label: g.label, tabs: tabs, loadIndex: g.loadIndex });
   }

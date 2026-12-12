@@ -104,7 +104,7 @@ Firefox only runs unsigned extensions temporarily, so pick one of these:
 3. Tick the windows you want. Open a window's **Show tabs** list to untick individual tabs. The amber tick in its strip, and amber dot in its list, is the tab that will load; click a tab's title to pick a different one.
    - **Search** finds tabs by title or address across every window (all words must match). Windows with no match are hidden. **Select matching** and **Unselect matching** then act on exactly the tabs you see.
    - **Last used** narrows the list by when you last used a tab (past day, week, month, 3 months, or older). It is available for Firefox session files and for *Read current session*, because those record it. This is handy for leaving old tabs behind.
-4. Choose **A new window for each selection** (default) or **In this window**.
+4. Choose **A new window for each selection** (default) or **In this window**. Leave **Skip tabs that are already open or repeated** ticked to avoid duplicates: a tab whose address is already open in any Firefox window is not opened again, and a window never gets the same address twice. Untick it to restore everything exactly as saved.
 5. Press **Restore selected windows**. A progress bar shows each tab as it is created; **Stop** cancels. Restoring continues in the background even if you close the manager tab.
 
 Skipped tabs are listed afterwards with the reason, plus a *Copy addresses* button so nothing is lost.

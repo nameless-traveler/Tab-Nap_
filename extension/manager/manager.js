@@ -459,7 +459,7 @@
       var res = await browser.runtime.sendMessage({
         type: 'lsr-restore',
         groups: payload,
-        options: { target: target(), windowId: win.id, loadMode: loadMode() }
+        options: { target: target(), windowId: win.id, loadMode: loadMode(), skipOpen: $('#skip-open').checked }
       });
       if (!res || !res.ok) throw new Error((res && res.error) || 'The background page did not answer.');
     } catch (e) {
@@ -498,7 +498,7 @@
     lastSkipped = skipped;
     $('#skipped-box').hidden = !skipped.length;
     if (skipped.length) {
-      $('#skipped-sum').textContent = plural(skipped.length, 'tab') + ' could not be opened';
+      $('#skipped-sum').textContent = plural(skipped.length, 'tab') + ' skipped';
       var counts = {};
       skipped.forEach(function (k) { counts[k.reason] = (counts[k.reason] || 0) + 1; });
       var reasons = $('#skipped-reasons');

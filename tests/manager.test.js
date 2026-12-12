@@ -84,3 +84,21 @@ test('restore sends only the ticked tabs, in order, with the chosen tab loading'
   assert.ok(!p.$('#result').hidden);
   assert.match(p.$('#result-text').textContent, /Opened 11 tabs: 1 loading now and 10 waiting/);
 });
+
+test('already-open tabs are skipped by default and reported', async () => {
+  const p = bootManager({ now: NOW });
+  p.ff.wins.set(1, { id: 1, tabs: [{ id: 900, windowId: 1, url: 'https://example.com/articles/3', discarded: false }] });
+  await p.drop('recovery.jsonlz4');
+  p.$('#sel-none').click();
+  await p.search('articles/1');
+  p.$('#match-on').click();
+  assert.equal(p.$('#skip-open').checked, true);
+  await p.search('articles/3');
+  p.$('#match-on').click(); // articles/3, 30..39 now ticked as well
+  p.$('#restore').click();
+  await p.wait(300);
+  const w = [...p.ff.wins.values()].find((x) => x.id !== 1);
+  assert.ok(!w.tabs.some((t) => t.url === 'https://example.com/articles/3'), 'the tab that was already open is not opened again');
+  assert.match(p.$('#skipped-sum').textContent, /1 tab skipped/);
+  assert.match(p.$('#skipped-reasons').textContent, /already open in Firefox/);
+});

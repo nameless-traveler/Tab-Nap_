@@ -104,3 +104,38 @@ test('a loadIndex that points at a skipped tab moves to the next restorable one'
   assert.equal(bg.chooseLive({ loadIndex: 9, tabs: [{ i: 0 }, { i: 2 }] }), 0);
   assert.equal(bg.chooseLive({ tabs: [{ i: 0 }, { i: 1, active: true }] }, 'active'), 1);
 });
+
+test('skipOpen leaves out tabs that are already open and repeats inside a window', async () => {
+  const ff = fakeFirefox();
+  ff.wins.set(1, { id: 1, tabs: [
+    { id: 900, windowId: 1, url: 'moz-extension://x/manager/manager.html' },
+    { id: 901, windowId: 1, url: 'https://site.example/1', discarded: true },
+    { id: 902, windowId: 1, url: 'https://site.example/3' }
+  ] });
+  const tabs = [...mkTabs(5), { url: 'https://site.example/4', title: 'again' }]; // 0..4, then 4 repeated
+  await bg.runRestore([{ label: 'W', loadIndex: 0, tabs }], { target: 'window', skipOpen: true });
+  const w = [...global.browser.wins.values()].find((x) => x.id !== 1);
+  assert.deepEqual(urls(w), ['https://site.example/0', 'https://site.example/2', 'https://site.example/4']);
+  const s = bg.getState();
+  assert.deepEqual(s.skipped.map((k) => k.reason).sort(), ['already open in Firefox', 'already open in Firefox', 'repeated in the same window']);
+  assert.equal(s.total, 3);
+  assert.equal(s.done, 3);
+});
+
+test('without skipOpen everything is opened, duplicates included', async () => {
+  const ff = fakeFirefox();
+  ff.wins.set(1, { id: 1, tabs: [{ id: 901, windowId: 1, url: 'https://site.example/1' }] });
+  await bg.runRestore([{ label: 'W', loadIndex: 0, tabs: [...mkTabs(3), { url: 'https://site.example/2', title: 'dup' }] }], { target: 'window' });
+  const w = [...global.browser.wins.values()].find((x) => x.id !== 1);
+  assert.equal(w.tabs.length, 4);
+  assert.equal(bg.getState().skipped.length, 0);
+});
+
+test('the loading tab moves on when the chosen one is skipped as already open', async () => {
+  const ff = fakeFirefox();
+  ff.wins.set(1, { id: 1, tabs: [{ id: 901, windowId: 1, url: 'https://site.example/1' }] });
+  await bg.runRestore([{ label: 'W', loadIndex: 1, tabs: mkTabs(4) }], { target: 'window', skipOpen: true });
+  const w = [...global.browser.wins.values()].find((x) => x.id !== 1);
+  assert.equal(liveOf(w).length, 1);
+  assert.equal(liveOf(w)[0].url, 'https://site.example/2');
+});
