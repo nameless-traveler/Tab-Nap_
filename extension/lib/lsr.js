@@ -161,11 +161,11 @@
     return tab;
   }
 
-  const KINDS = ['open', 'closed', 'saved'];
+  const KINDS = ['open', 'closed', 'saved', 'closedTabs'];
 
   function groupsFromObject(obj) {
     const groups = [];
-    const counters = { open: 0, closed: 0, saved: 0 };
+    const counters = { open: 0, closed: 0, saved: 0, closedTabs: 0 };
 
     function addWindows(list, defaultKind) {
       list.forEach(function (w) {
@@ -180,14 +180,26 @@
           if (!tab.active && w.selected === i + 1) tab.active = true;
           tabs.push(tab);
         });
-        if (!tabs.length) return;
-        const word = kind === 'open' ? 'Open window' : kind === 'closed' ? 'Closed window' : 'Saved window';
-        const group = { kind: kind, label: w.label || word + ' ' + counters[kind], tabs: tabs };
-        const note = w.note || w.title;
-        if (note) group.note = String(note);
-        const closedAt = toMillis(w.closedAt);
-        if (closedAt) group.closedAt = closedAt;
-        groups.push(group);
+        const word = kind === 'open' ? 'Open window' : kind === 'closed' ? 'Closed window'
+          : kind === 'closedTabs' ? 'Recently closed tabs' : 'Saved window';
+        const label = w.label || word + ' ' + counters[kind];
+        if (tabs.length) {
+          const group = { kind: kind, label: label, tabs: tabs };
+          const note = w.note || w.title;
+          if (note) group.note = String(note);
+          const closedAt = toMillis(w.closedAt);
+          if (closedAt) group.closedAt = closedAt;
+          groups.push(group);
+        }
+        // Tabs the person closed in this window: kept as their own optional group.
+        const extra = [];
+        (Array.isArray(w._closedTabs) ? w._closedTabs : []).forEach(function (item) {
+          const tab = normTab(item && item.state ? item.state : item);
+          if (!tab) return;
+          if (!tab.title && item && item.title) tab.title = String(item.title);
+          extra.push(tab);
+        });
+        if (extra.length) groups.push({ kind: 'closedTabs', label: 'Recently closed tabs from ' + label, tabs: extra });
       });
     }
 
@@ -226,31 +238,40 @@
   function groupsFromScrounger(text) {
     const groups = [];
     let cur = null;
-    let expectTab = false;
+    let expect = null; // 'tab' or 'closed': the next <p> is that kind of tab
     let container = 0;
     const re = /<h3\b[^>]*>([\s\S]*?)<\/h3>|<h4\b[^>]*>([\s\S]*?)<\/h4>|<p\b[^>]*>([\s\S]*?)<\/p>/gi;
     let m;
     while ((m = re.exec(text))) {
       if (m[1] !== undefined) {
         const label = htmlText(m[1]);
-        cur = { kind: /closed/i.test(label) ? 'closed' : 'open', label: label, tabs: [] };
+        cur = { kind: /closed/i.test(label) ? 'closed' : 'open', label: label, tabs: [], closedTabs: [] };
         groups.push(cur);
-        expectTab = false;
+        expect = null;
       } else if (m[2] !== undefined) {
-        const tm = /^Tab\s+\d+(?:\s*\[Container ID (\d+)\])?/i.exec(htmlText(m[2]));
-        expectTab = !!(tm && cur);
+        const heading = htmlText(m[2]);
+        const tm = /^Tab\s+\d+(?:\s*\[Container ID (\d+)\])?/i.exec(heading);
+        expect = !cur ? null : tm ? 'tab' : /^Closed Tab\s+\d+/i.test(heading) ? 'closed' : null;
         container = tm && tm[1] ? Number(tm[1]) : 0;
-      } else if (expectTab) {
-        expectTab = false;
+      } else if (expect) {
         const a = /<a\b[^>]*\bhref="([^"]*)"/i.exec(m[3]);
-        if (!a) continue;
         const s = /<strong>([\s\S]*?)<\/strong>/i.exec(m[3]);
-        const tab = { url: decodeEntities(a[1]), title: s ? htmlText(s[1]) : '', pinned: false, active: false };
-        if (container > 0) tab.containerId = container;
-        cur.tabs.push(tab);
+        if (a) {
+          const tab = { url: decodeEntities(a[1]), title: s ? htmlText(s[1]) : '', pinned: false, active: false };
+          if (container > 0) tab.containerId = container;
+          (expect === 'tab' ? cur.tabs : cur.closedTabs).push(tab);
+        }
+        expect = null;
       }
     }
-    return groups.filter(function (g) { return g.tabs.length; });
+    const out = [];
+    groups.forEach(function (g) {
+      const closedTabs = g.closedTabs;
+      delete g.closedTabs;
+      if (g.tabs.length) out.push(g);
+      if (closedTabs.length) out.push({ kind: 'closedTabs', label: 'Recently closed tabs from ' + g.label, tabs: closedTabs });
+    });
+    return out;
   }
 
   /** Any other HTML (bookmark exports, link pages): headings start groups, links are tabs. */

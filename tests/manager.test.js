@@ -144,3 +144,46 @@ test('files without container tabs do not show the container option; refusing th
   await q.wait(120);
   assert.ok(q.$('#containers-wrap').hidden);
 });
+
+test('recently closed tabs are hidden until asked for, then listed unticked and restorable', async () => {
+  const p = bootManager({ now: NOW });
+  await p.drop('recovery.jsonlz4');
+  assert.ok(!p.$('#closed-wrap').hidden);
+  assert.equal(p.$('#closed-label').textContent, 'Also list recently closed tabs (1)');
+  assert.deepEqual(p.windowNames(), ['Open window 1', 'Closed window 1', 'Closed window 2']);
+  assert.match(p.$('#summary').textContent, /^66 tabs selected in 3 windows/, 'closed tabs never count until shown and ticked');
+
+  p.$('#show-closed-tabs').click();
+  assert.deepEqual(p.windowNames(), ['Open window 1', 'Recently closed tabs from Open window 1', 'Closed window 1', 'Closed window 2']);
+  assert.match(p.$('#summary').textContent, /^66 tabs selected in 3 windows/, 'listed, but not ticked for you');
+
+  p.$('#sel-none').click();
+  p.win('Recently closed tabs from Open window 1').querySelector('.win-head input').click();
+  assert.match(p.$('#summary').textContent, /^1 tab selected in 1 window/);
+  p.$('#restore').click();
+  await p.wait(300);
+  const w = [...p.ff.wins.values()][0];
+  assert.deepEqual(w.tabs.map((t) => t.url), ['https://recently.closed/']);
+
+  p.$('#show-closed-tabs').click(); // hide again: hidden groups are ignored
+  assert.match(p.$('#summary').textContent, /^Nothing selected/);
+});
+
+test('reading the live session adds Firefox\'s recently closed tabs as one group', async () => {
+  const now = NOW;
+  const live = {
+    recentlyClosed: [
+      { lastModified: now - 1000, tab: { url: 'https://closed.example/a', title: 'Closed A' } },
+      { lastModified: now - 2000, window: { tabs: [{ url: 'https://gone.example/1', title: 'Gone 1' }, { url: 'https://gone.example/2', title: 'Gone 2' }] } },
+      { lastModified: now - 3000, tab: { url: 'https://closed.example/b', title: 'Closed B' } }
+    ]
+  };
+  const p = bootManager({ now, ...live });
+  p.ff.wins.set(1, { id: 1, tabs: [{ id: 5, windowId: 1, url: 'https://open.example/', title: 'Open', active: true }] });
+  p.$('#read-live').click();
+  await p.wait(100);
+  p.$('#show-closed-tabs').click();
+  assert.deepEqual(p.windowNames(), ['Open window 1', 'Closed window 1', 'Recently closed tabs']);
+  assert.match(p.$('#summary').textContent, /^2 tabs selected in 1 window/, 'only the closed window is ticked');
+  assert.equal(p.$('#closed-label').textContent, 'Also list recently closed tabs (2)');
+});

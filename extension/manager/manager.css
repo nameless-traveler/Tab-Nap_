@@ -175,6 +175,8 @@ body.dragging .drop { border-color: var(--lamp); background: var(--lamp-soft); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .mini { display: flex; gap: 1rem; }
 .note { margin: 0 0 .8rem; color: var(--slate); }
+.closed-toggle { margin: 0 0 .8rem; }
+.closed-toggle label { cursor: pointer; }
 
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
 fieldset {

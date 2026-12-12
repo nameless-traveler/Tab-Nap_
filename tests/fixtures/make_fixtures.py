@@ -33,7 +33,7 @@ session = {
                 tab("about:support", "Troubleshooting Information"),
                 {"entries": [], "userTypedValue": "https://typed.example/never-loaded", "index": 1},
             ],
-            "_closedTabs": [{"state": tab("https://recently.closed/", "Closed tab")}],
+            "_closedTabs": [{"state": tab("https://recently.closed/", ""), "title": "Closed tab title", "closedAt": 1796700000000}],
         }
     ],
     "_closedWindows": [

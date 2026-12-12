@@ -30,10 +30,13 @@ test('damaged lz4 data gives a clear error instead of garbage', () => {
 test('Firefox session file: open and closed windows, tab details', () => {
   for (const name of ['recovery.jsonlz4', 'recovery.json']) {
     const { groups } = LSR.parseFile(fx(name));
-    assert.deepEqual(groups.map((g) => g.label), ['Open window 1', 'Closed window 1', 'Closed window 2'], name);
-    assert.deepEqual(groups.map((g) => g.kind), ['open', 'closed', 'closed']);
+    assert.deepEqual(groups.map((g) => g.label),
+      ['Open window 1', 'Recently closed tabs from Open window 1', 'Closed window 1', 'Closed window 2'], name);
+    assert.deepEqual(groups.map((g) => g.kind), ['open', 'closedTabs', 'closed', 'closed']);
 
-    const [open, big, tiny] = groups;
+    const [open, closedTabs, big, tiny] = groups;
+    assert.deepEqual(closedTabs.tabs.map((t) => [t.url, t.title]), [['https://recently.closed/', 'Closed tab title']],
+      'the title falls back to the one stored beside the closed tab');
     // 4 tabs: pinned, history tab (index 2 => middle entry), about:support, never-loaded tab
     assert.equal(open.tabs.length, 4);
     assert.equal(open.tabs[0].pinned, true);
@@ -51,20 +54,22 @@ test('Firefox session file: open and closed windows, tab details', () => {
   }
 });
 
-test('Session History Scrounger HTML: tabs only, history and closed tabs ignored', () => {
+test('Session History Scrounger HTML: tabs only, history is ignored, closed tabs are a separate group', () => {
   const { groups, via } = LSR.parseFile(fx('scrounger.html'));
   assert.equal(via, 'Session History Scrounger HTML');
   assert.deepEqual(groups.map((g) => [g.label, g.kind, g.tabs.length]), [
     ['Open Window 1', 'open', 3],
-    ['Closed Window 1', 'closed', 2]
+    ['Closed Window 1', 'closed', 2],
+    ['Recently closed tabs from Closed Window 1', 'closedTabs', 1]
   ]);
   const t = groups[0].tabs;
   assert.equal(t[0].url, 'https://a.example/one?x=1&y=2', 'entities are decoded');
   assert.equal(t[0].title, 'Page One & Friends');
   assert.equal(t[1].containerId, 1);
-  const all = groups.flatMap((g) => g.tabs.map((x) => x.url));
-  assert.ok(!all.includes('https://history.example/'), 'back-forward history is not a tab');
-  assert.ok(!all.includes('https://recently.closed/'), 'recently closed tabs are not restored');
+  const windows = groups.filter((g) => g.kind !== 'closedTabs').flatMap((g) => g.tabs.map((x) => x.url));
+  assert.ok(!windows.includes('https://history.example/'), 'back-forward history is not a tab');
+  assert.ok(!windows.includes('https://recently.closed/'), 'recently closed tabs stay out of the windows');
+  assert.equal(groups[2].tabs[0].url, 'https://recently.closed/');
 });
 
 test('export to JSON and HTML, then read them back', () => {
@@ -112,10 +117,10 @@ test('which addresses can an extension open', () => {
 
 test('last-used times are kept and survive an export round trip', () => {
   const { groups } = LSR.parseFile(fx('recovery.jsonlz4'));
-  const big = groups[1];
+  const big = groups.find((g) => g.label === 'Closed window 1');
   assert.equal(big.tabs[0].lastAccessed, 1796716000000 - 3 * 86400000);
   assert.equal(groups[0].tabs[0].lastAccessed, undefined);
-  const back = LSR.parseFile(enc(LSR.toJson(groups))).groups[1];
+  const back = LSR.parseFile(enc(LSR.toJson(groups))).groups.find((g) => g.label === 'Closed window 1');
   assert.equal(back.tabs[0].lastAccessed, big.tabs[0].lastAccessed);
 });
 

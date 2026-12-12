@@ -15,6 +15,7 @@
   var lastSkipped = [];
   var filter = { text: '', age: 'any' };
   var searchTimer = null;
+  var showClosedTabs = false; // list the "recently closed tabs" groups too?
 
   function $(sel) { return document.querySelector(sel); }
 
@@ -69,7 +70,7 @@
 
   /* ---------------------------- selection ---------------------------- */
 
-  function isVisible() { return true; }
+  function isVisible(g) { return g.kind !== 'closedTabs' || showClosedTabs; }
   function visibleGroups() { return groups.filter(isVisible); }
 
   function selIdx(g) {
@@ -293,7 +294,7 @@
 
   function showGroups(list, note, preselect) {
     list.forEach(function (g) {
-      var on = !!preselect(g);
+      var on = g.kind !== 'closedTabs' && !!preselect(g); // closed tabs are never ticked for you
       g.tabs.forEach(function (t) { t.sel = on; });
     });
     groups = list;
@@ -304,6 +305,7 @@
       return g.tabs.some(function (t) { return t.lastAccessed; });
     });
     rollLoadIndexes();
+    updateClosedTabsOption();
     updateContainerOption();
     $('#source-note').textContent = note;
     $('#picker').hidden = false;
@@ -314,6 +316,17 @@
     updateSummary();
     var smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     $('#picker').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  }
+
+  /* ------------------------- recently closed tabs ---------------------- */
+
+  function updateClosedTabsOption() {
+    var closed = groups.filter(function (g) { return g.kind === 'closedTabs'; });
+    var total = closed.reduce(function (n, g) { return n + g.tabs.length; }, 0);
+    showClosedTabs = false;
+    $('#show-closed-tabs').checked = false;
+    $('#closed-wrap').hidden = !closed.length;
+    $('#closed-label').textContent = 'Also list recently closed tabs (' + total.toLocaleString() + ')';
   }
 
   /* ------------------------------ containers --------------------------- */
@@ -390,7 +403,9 @@
       closed = await browser.sessions.getRecentlyClosed({ maxResults: 25 });
     } catch (e) { /* sessions API unavailable: only open windows */ }
     var c = 0;
+    var closedTabs = [];
     closed.forEach(function (s) {
+      if (s.tab && s.tab.url) closedTabs.push(liveTab(s.tab));
       if (!s.window || !Array.isArray(s.window.tabs)) return;
       var tabs = s.window.tabs.filter(function (t) { return t.url; }).map(liveTab);
       if (!tabs.length) return;
@@ -399,6 +414,7 @@
       if (when) g.closedAt = when;
       list.push(g);
     });
+    if (closedTabs.length) list.push({ kind: 'closedTabs', label: 'Recently closed tabs', tabs: closedTabs });
     return LSR.finalize(list);
   }
 
@@ -596,6 +612,12 @@
     $('#age').addEventListener('change', function (e) {
       filter.age = e.target.value;
       applyFilter();
+    });
+
+    $('#show-closed-tabs').addEventListener('change', function (e) {
+      showClosedTabs = e.target.checked;
+      applyFilter();
+      updateSummary();
     });
 
     document.querySelectorAll('input[name="loadMode"]').forEach(function (r) {
