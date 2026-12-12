@@ -187,3 +187,90 @@ test('reading the live session adds Firefox\'s recently closed tabs as one group
   assert.match(p.$('#summary').textContent, /^2 tabs selected in 1 window/, 'only the closed window is ticked');
   assert.equal(p.$('#closed-label').textContent, 'Also list recently closed tabs (2)');
 });
+
+async function openSnapsPanel(p) {
+  const d = p.$('#snaps');
+  d.open = true;
+  d.dispatchEvent(new p.w.Event('toggle'));
+  await p.wait(60);
+}
+
+test('snapshots panel: list, save now, open a snapshot, restore from it', async () => {
+  const p = bootManager({ now: NOW });
+  await p.ready;
+  p.ff.wins.set(1, { id: 1, tabs: [
+    { id: 1, windowId: 1, url: 'https://snap.example/a', title: 'Snap A' },
+    { id: 2, windowId: 1, url: 'https://snap.example/b', title: 'Snap B' }
+  ] });
+  await p.wait(30);
+  assert.match(p.$('#snaps-summary').textContent, /^Saved snapshots \(0\)/);
+  assert.ok(!p.$('#snap-empty').hidden);
+
+  p.$('#snap-now').click();
+  await p.wait(80);
+  assert.equal(p.$('#status').textContent, 'Snapshot saved.');
+  assert.match(p.$('#snaps-summary').textContent, /\(1\)/);
+  p.$('#snap-now').click();
+  await p.wait(80);
+  assert.equal(p.$('#status').textContent, 'Nothing has changed since the last snapshot.');
+
+  await openSnapsPanel(p);
+  const rows = p.$$('#snap-list .snap');
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].textContent, /Snapshot.*1 window, 2 tabs/);
+
+  p.ff.wins.delete(1); // the live windows are gone; the snapshot still has them
+  rows[0].querySelector('button').click(); // Open
+  await p.wait(80);
+  assert.deepEqual(p.windowNames(), ['Window 1']);
+  assert.match(p.$('#summary').textContent, /^Nothing selected yet/, 'windows of a plain snapshot are not ticked for you');
+  p.$('#sel-all').click();
+  p.$('#restore').click();
+  await p.wait(300);
+  const w = [...p.ff.wins.values()][0];
+  assert.deepEqual(w.tabs.map((t) => t.url), ['https://snap.example/a', 'https://snap.example/b']);
+});
+
+test('archived closed windows open already ticked', async () => {
+  const p = bootManager({ now: NOW });
+  await p.ready;
+  p.ff.setClosed([{ lastModified: NOW - 5000, window: { tabs: [{ url: 'https://gone.example/1', title: 'Gone' }] } }]);
+  await p.bg.archiveClosedWindows();
+  await openSnapsPanel(p);
+  const row = p.$$('#snap-list .snap')[0];
+  assert.match(row.textContent, /Closed window.*1 tab/);
+  row.querySelector('button').click();
+  await p.wait(80);
+  assert.deepEqual(p.windowNames(), ['Closed window']);
+  assert.match(p.$('#summary').textContent, /^1 tab selected in 1 window/);
+  assert.match(p.$('#source-note').textContent, /^Window closed /);
+});
+
+test('snapshot settings, delete and delete-all', async () => {
+  const p = bootManager({ now: NOW });
+  await p.ready;
+  p.w.confirm = () => true;
+  p.ff.wins.set(1, { id: 1, tabs: [{ id: 1, windowId: 1, url: 'https://snap.example/a', title: 'A' }] });
+  await p.bg.takeSnapshot(true);
+  p.ff.wins.get(1).tabs.push({ id: 2, windowId: 1, url: 'https://snap.example/b', title: 'B' });
+  await p.bg.takeSnapshot(true);
+  await openSnapsPanel(p);
+  assert.equal(p.$$('#snap-list .snap').length, 2);
+
+  p.$$('#snap-list .snap')[0].querySelectorAll('button')[1].click(); // Delete
+  await p.wait(80);
+  assert.equal(p.$$('#snap-list .snap').length, 1);
+
+  await p.choose('#snap-interval', '30');
+  await p.wait(60);
+  assert.equal(p.bg.getSettings().intervalMin, 30);
+  p.$('#snap-on').click();
+  await p.wait(60);
+  assert.equal(p.bg.getSettings().snapshots, false);
+  assert.equal(p.$('#snap-interval').disabled, true);
+
+  p.$('#snap-clear').click();
+  await p.wait(60);
+  assert.equal(p.$$('#snap-list .snap').length, 0);
+  assert.ok(!p.$('#snap-empty').hidden);
+});

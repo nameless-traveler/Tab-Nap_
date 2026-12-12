@@ -138,3 +138,42 @@ test('tabMatches: every word must match, and age filters need a last-used time',
   assert.ok(!LSR.tabMatches({ url: 'https://no-time.example/' }, '', 'week', NOW), 'unknown age never matches an age filter');
   assert.ok(LSR.tabMatches({ url: 'https://no-time.example/' }, 'no-time', 'any', NOW));
 });
+
+test('signature changes when tabs change and ignores titles', () => {
+  const a = [{ tabs: [{ url: 'https://a.example/' }, { url: 'https://b.example/' }] }];
+  const same = [{ tabs: [{ url: 'https://a.example/', title: 'new title' }, { url: 'https://b.example/' }] }];
+  const moved = [{ tabs: [{ url: 'https://b.example/' }, { url: 'https://a.example/' }] }];
+  const split = [{ tabs: [{ url: 'https://a.example/' }] }, { tabs: [{ url: 'https://b.example/' }] }];
+  assert.equal(LSR.signature(a), LSR.signature(same));
+  assert.notEqual(LSR.signature(a), LSR.signature(moved));
+  assert.notEqual(LSR.signature(a), LSR.signature(split), 'which window a tab is in matters');
+});
+
+test('pruneSnapshots thins automatic snapshots like backups and caps archived windows', () => {
+  const H = 3600000;
+  const D = 24 * H;
+  const NOW = 100 * D + 5 * H; // 05:00 on some day
+  const snap = (agoMs, tabCount, source = 'auto') => ({ id: source + agoMs + '-' + tabCount, time: NOW - agoMs, tabCount, source });
+
+  const list = [
+    snap(1 * 60000, 10), snap(20 * 60000, 12), snap(50 * 60000, 12),     // last hour: all kept
+    snap(70 * 60000, 5), snap(80 * 60000, 40), snap(90 * 60000, 8),      // the same hour: only the fullest
+    snap(5 * H + 10 * 60000, 3),                                          // a different hour: kept
+    snap(3 * D, 20), snap(3 * D + 2 * H, 9),                              // same day (3 days back): fullest
+    snap(20 * D, 99),                                                     // older than two weeks: dropped
+    snap(1 * H, 7, 'closed'), snap(70 * D, 7, 'closed')                   // closed windows: 70 days old is dropped
+  ];
+  const kept = LSR.pruneSnapshots(list, NOW);
+  const ids = kept.map((s) => s.id);
+  assert.ok(ids.includes(list[0].id) && ids.includes(list[1].id) && ids.includes(list[2].id), 'recent ones all stay');
+  const hourOfBig = [list[3], list[4], list[5]];
+  assert.deepEqual(hourOfBig.filter((s) => ids.includes(s.id)).map((s) => s.tabCount), [40], 'fullest of that hour');
+  assert.ok(ids.includes(list[6].id));
+  assert.deepEqual([list[7], list[8]].filter((s) => ids.includes(s.id)).map((s) => s.tabCount), [20]);
+  assert.ok(!ids.includes(list[9].id), 'older than 14 days');
+  assert.ok(ids.includes(list[10].id) && !ids.includes(list[11].id));
+  assert.deepEqual(kept.map((s) => s.time), kept.map((s) => s.time).sort((a, b) => b - a), 'newest first');
+
+  const many = Array.from({ length: 60 }, (_, i) => snap(i * 1000, 3, 'closed'));
+  assert.equal(LSR.pruneSnapshots(many, NOW).length, 40, 'archived windows are capped');
+});

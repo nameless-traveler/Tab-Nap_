@@ -17,6 +17,12 @@ function makeFirefox(opts = {}) {
   const wins = new Map();
   const bgListeners = [];
   const pageListeners = [];
+  const store = new Map(); // storage.local
+  const storageListeners = [];
+  const alarms = new Map();
+  const alarmListeners = [];
+  const removedListeners = [];
+  let closedList = opts.recentlyClosed || [];
 
   const checkStore = (id) => {
     if (id && !containers.includes(id)) throw new Error('No cookie store exists with ID ' + id);
@@ -51,9 +57,10 @@ function makeFirefox(opts = {}) {
         wins.set(w.id, w);
         return { id: w.id, tabs: [t] };
       },
-      getAll: async () => [...wins.values()].map((w) => ({ id: w.id, tabs: w.tabs.slice() })),
+      getAll: async () => [...wins.values()].map((w) => ({ id: w.id, incognito: !!w.incognito, tabs: w.tabs.slice() })),
       getCurrent: async () => ({ id: opts.currentWindow || 1 }),
-      update: async () => ({})
+      update: async () => ({}),
+      onRemoved: { addListener: (f) => removedListeners.push(f) }
     },
     tabs: {
       create: async (p) => {
@@ -72,7 +79,28 @@ function makeFirefox(opts = {}) {
         for (const w of wins.values()) Object.assign(w.tabs.find((t) => t.id === id) || {}, props);
       }
     },
-    sessions: { getRecentlyClosed: async () => opts.recentlyClosed || [] },
+    sessions: { getRecentlyClosed: async () => closedList },
+    storage: {
+      local: {
+        get: async (keys) => {
+          const list = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys || {});
+          const out = {};
+          list.forEach((k) => { if (store.has(k)) out[k] = JSON.parse(store.get(k)); });
+          return out;
+        },
+        set: async (obj) => {
+          const changes = {};
+          Object.keys(obj).forEach((k) => { store.set(k, JSON.stringify(obj[k])); changes[k] = { newValue: obj[k] }; });
+          storageListeners.forEach((f) => f(changes, 'local'));
+        }
+      },
+      onChanged: { addListener: (f) => storageListeners.push(f) }
+    },
+    alarms: {
+      create: (name, info) => { alarms.set(name, info); },
+      clear: async (name) => alarms.delete(name),
+      onAlarm: { addListener: (f) => alarmListeners.push(f) }
+    },
     permissions: {
       request: async (req) => { (opts.requested = opts.requested || []).push(req); return opts.deny ? false : true; },
       contains: async () => !!opts.granted
@@ -94,7 +122,12 @@ function makeFirefox(opts = {}) {
       sendMessage: async (m) => deliver(bgListeners, m)
     }
   });
-  return { wins, bg, page };
+  return {
+    wins, bg, page, store, alarms,
+    setClosed: (list) => { closedList = list; },
+    fireAlarm: (name) => alarmListeners.forEach((f) => f({ name })),
+    fireRemoved: (id) => removedListeners.forEach((f) => f(id))
+  };
 }
 
 module.exports = { makeFirefox };

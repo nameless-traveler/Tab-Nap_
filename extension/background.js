@@ -256,6 +256,175 @@ async function runRestore(groups, options) {
   }
 }
 
+/* --------------------------- snapshots --------------------------- */
+/*
+ * A safety net. Every few minutes the open windows are saved inside the
+ * extension's own storage (never sent anywhere), and every window you close
+ * is copied there too, because Firefox itself forgets closed windows after a
+ * restart and keeps only three. Private windows are never saved.
+ */
+
+const SNAP_KEY = 'lsr_snapshots';
+const SETTINGS_KEY = 'lsr_settings';
+const ALARM = 'lsr-snapshot';
+const DEFAULT_SETTINGS = { snapshots: true, intervalMin: 5 };
+
+let settings = Object.assign({}, DEFAULT_SETTINGS);
+let chain = Promise.resolve(); // storage writes happen one at a time
+let archiveTimer = null;
+let archiveDelay = 800;
+
+function locked(fn) {
+  const run = chain.then(fn);
+  chain = run.catch(function () {});
+  return run;
+}
+
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+async function loadSnaps() {
+  const r = await browser.storage.local.get(SNAP_KEY);
+  return Array.isArray(r[SNAP_KEY]) ? r[SNAP_KEY] : [];
+}
+
+async function saveSnaps(list) {
+  await browser.storage.local.set({ [SNAP_KEY]: LSR.pruneSnapshots(list, Date.now()) });
+}
+
+function cleanSettings(raw) {
+  const out = Object.assign({}, DEFAULT_SETTINGS);
+  if (raw && typeof raw.snapshots === 'boolean') out.snapshots = raw.snapshots;
+  const n = Math.round(Number(raw && raw.intervalMin));
+  if (n >= 1 && n <= 240) out.intervalMin = n;
+  return out;
+}
+
+async function applySettings() {
+  const r = await browser.storage.local.get(SETTINGS_KEY);
+  settings = cleanSettings(r[SETTINGS_KEY]);
+  await browser.alarms.clear(ALARM);
+  if (settings.snapshots) {
+    browser.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: settings.intervalMin });
+  }
+}
+
+function snapTab(t, url) {
+  const o = { url: url, title: t.title || '' };
+  if (t.pinned) o.pinned = true;
+  if (t.active) o.active = true;
+  const used = LSR.toMillis(t.lastAccessed);
+  if (used) o.lastAccessed = used;
+  return o;
+}
+
+function countTabs(windows) {
+  return windows.reduce(function (n, w) { return n + w.tabs.length; }, 0);
+}
+
+async function collectOpenWindows() {
+  const own = browser.runtime.getURL('');
+  const wins = await browser.windows.getAll({ populate: true, windowTypes: ['normal'] });
+  const out = [];
+  wins.forEach(function (w) {
+    if (w.incognito) return;
+    const tabs = [];
+    (w.tabs || []).forEach(function (t) {
+      if (!t.url || t.url.indexOf(own) === 0) return;
+      const p = LSR.prepareUrl(t.url);
+      if (p.ok) tabs.push(snapTab(t, p.url));
+    });
+    if (tabs.length) out.push({ kind: 'open', label: 'Window ' + (out.length + 1), tabs: tabs });
+  });
+  return out;
+}
+
+/** Save the open windows. Returns the new snapshot's id, or null if nothing changed. */
+async function takeSnapshot(force) {
+  if (!settings.snapshots && !force) return null;
+  const windows = await collectOpenWindows();
+  const count = countTabs(windows);
+  if (!count) return null;
+  const sig = LSR.signature(windows);
+  return locked(async function () {
+    const list = await loadSnaps();
+    const last = list.find(function (s) { return s.source === 'auto'; });
+    if (last && last.sig === sig && last.tabCount === count) return null;
+    const snap = { id: newId(), time: Date.now(), source: 'auto', sig: sig, tabCount: count, windows: windows };
+    await saveSnaps([snap].concat(list));
+    return snap.id;
+  });
+}
+
+/** Copy the windows Firefox lists as recently closed into our own archive. */
+async function archiveClosedWindows() {
+  if (!settings.snapshots) return;
+  let closed = [];
+  try {
+    closed = await browser.sessions.getRecentlyClosed({ maxResults: 25 });
+  } catch (e) {
+    return;
+  }
+  const items = [];
+  closed.forEach(function (s) {
+    if (!s.window || !Array.isArray(s.window.tabs)) return;
+    const tabs = [];
+    s.window.tabs.forEach(function (t) {
+      const p = t.url ? LSR.prepareUrl(t.url) : { ok: false };
+      if (p.ok) tabs.push(snapTab(t, p.url));
+    });
+    if (tabs.length) items.push({ time: LSR.toMillis(s.lastModified) || Date.now(), tabs: tabs });
+  });
+  if (!items.length) return;
+  await locked(async function () {
+    const list = await loadSnaps();
+    let added = false;
+    items.forEach(function (it) {
+      const sig = LSR.signature([{ tabs: it.tabs }]);
+      const known = list.some(function (s) { return s.source === 'closed' && s.sig === sig && s.tabCount === it.tabs.length; });
+      if (known) return;
+      list.push({
+        id: newId(), time: it.time, source: 'closed', sig: sig, tabCount: it.tabs.length,
+        windows: [{ kind: 'closed', label: 'Closed window', tabs: it.tabs }]
+      });
+      added = true;
+    });
+    if (added) await saveSnaps(list);
+  });
+}
+
+function describeSnap(s) {
+  return { id: s.id, time: s.time, source: s.source, tabCount: s.tabCount, windowCount: s.windows.length };
+}
+
+async function handleSnapshotMessage(msg) {
+  switch (msg.type) {
+    case 'lsr-snap-list':
+      return { settings: settings, items: (await loadSnaps()).map(describeSnap) };
+    case 'lsr-snap-get': {
+      const found = (await loadSnaps()).find(function (s) { return s.id === msg.id; });
+      return found ? { time: found.time, source: found.source, windows: found.windows } : null;
+    }
+    case 'lsr-snap-delete':
+      await locked(async function () {
+        await saveSnaps((await loadSnaps()).filter(function (s) { return s.id !== msg.id; }));
+      });
+      return { ok: true };
+    case 'lsr-snap-clear':
+      await locked(function () { return browser.storage.local.set({ [SNAP_KEY]: [] }); });
+      return { ok: true };
+    case 'lsr-snap-now':
+      return { ok: true, saved: (await takeSnapshot(true)) !== null };
+    case 'lsr-settings-set':
+      await browser.storage.local.set({ [SETTINGS_KEY]: cleanSettings(msg.settings) });
+      await applySettings();
+      return { ok: true, settings: settings };
+    default:
+      return undefined;
+  }
+}
+
 /* ---------------------------- wiring ---------------------------- */
 
 async function openManager() {
@@ -287,10 +456,35 @@ browser.runtime.onMessage.addListener(function (msg) {
     case 'lsr-status':
       return Promise.resolve(snapshot(true));
     default:
+      if (msg.type.indexOf('lsr-snap-') === 0 || msg.type === 'lsr-settings-set') {
+        return handleSnapshotMessage(msg);
+      }
       return undefined;
   }
 });
 
+browser.alarms.onAlarm.addListener(function (alarm) {
+  if (alarm.name === ALARM) takeSnapshot(false).catch(function (e) { console.error(e); });
+});
+
+browser.windows.onRemoved.addListener(function () {
+  clearTimeout(archiveTimer);
+  archiveTimer = setTimeout(function () {
+    archiveClosedWindows().catch(function (e) { console.error(e); });
+  }, archiveDelay);
+});
+
+const ready = applySettings().catch(function (e) { console.error(e); });
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { runRestore: runRestore, chooseLive: chooseLive, getState: function () { return state; } };
+  module.exports = {
+    runRestore: runRestore,
+    chooseLive: chooseLive,
+    getState: function () { return state; },
+    ready: ready,
+    takeSnapshot: takeSnapshot,
+    archiveClosedWindows: archiveClosedWindows,
+    getSettings: function () { return settings; },
+    setArchiveDelay: function (ms) { archiveDelay = ms; }
+  };
 }

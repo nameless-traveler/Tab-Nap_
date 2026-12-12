@@ -469,6 +469,67 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Automatic snapshots
+   * ------------------------------------------------------------------ */
+
+  /** Short fingerprint of the tabs in some windows (FNV-1a), to spot "nothing changed". */
+  function signature(windows) {
+    let h = 0x811c9dc5;
+    function feed(str) {
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+    }
+    windows.forEach(function (w) {
+      feed('\u0001');
+      w.tabs.forEach(function (t) { feed(t.url); feed('\u0002'); });
+    });
+    return h.toString(16);
+  }
+
+  const HOUR_MS = 3600000;
+
+  /**
+   * Which saved snapshots to keep. Automatic snapshots are thinned like backups:
+   * everything from the last hour, then the fullest one per hour for a day, then
+   * the fullest one per day for two weeks. (Fullest, so a fresh start with one
+   * tab never pushes out a snapshot of a big session.) Archived closed windows
+   * are kept for 60 days, at most 40 of them. Returns the list to keep, newest first.
+   */
+  function pruneSnapshots(list, now, opts) {
+    const o = Object.assign({
+      recentMs: HOUR_MS,
+      hourlyMs: 24 * HOUR_MS,
+      dailyMs: 14 * DAY_MS,
+      closedMax: 40,
+      closedMaxAgeMs: 60 * DAY_MS
+    }, opts || {});
+    const byNewest = function (a, b) { return b.time - a.time; };
+    const auto = list.filter(function (s) { return s.source !== 'closed'; }).sort(byNewest);
+    const closed = list.filter(function (s) { return s.source === 'closed'; }).sort(byNewest);
+
+    const keep = [];
+    const fullest = new Map();
+    auto.forEach(function (s) {
+      const age = now - s.time;
+      let bucket;
+      if (age <= o.recentMs) { keep.push(s); return; }
+      if (age <= o.hourlyMs) bucket = 'h' + Math.floor(s.time / HOUR_MS);
+      else if (age <= o.dailyMs) bucket = 'd' + Math.floor(s.time / DAY_MS);
+      else return;
+      const cur = fullest.get(bucket);
+      if (!cur || s.tabCount > cur.tabCount) fullest.set(bucket, s); // newest wins ties
+    });
+    fullest.forEach(function (s) { keep.push(s); });
+
+    const keptClosed = closed
+      .filter(function (s) { return now - s.time <= o.closedMaxAgeMs; })
+      .slice(0, o.closedMax);
+    return keep.concat(keptClosed).sort(byNewest);
+  }
+
+  /* ------------------------------------------------------------------ *
    * Which addresses can an extension open?
    * ------------------------------------------------------------------ */
 
@@ -509,6 +570,8 @@
     toHtml: toHtml,
     prepareUrl: prepareUrl,
     tabMatches: tabMatches,
+    signature: signature,
+    pruneSnapshots: pruneSnapshots,
     toMillis: toMillis,
     decodeEntities: decodeEntities
   };

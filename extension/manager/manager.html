@@ -45,6 +45,27 @@
         <p>In Firefox open <code>about:support</code>, click <em>Open Folder</em> next to <em>Profile Folder</em>, then open the <code>sessionstore-backups</code> folder. <code>recovery.jsonlz4</code> is the live session, <code>previous.jsonlz4</code> is the session from before the last restart, and <code>recovery.baklz4</code> is the previous backup. Copy the file somewhere safe first, then drop the copy here.</p>
       </details>
 
+      <details id="snaps" class="snaps">
+        <summary id="snaps-summary">Saved snapshots</summary>
+        <p class="snaps-intro">While this is on, the extension quietly keeps a rolling record of your open windows, plus a copy of every window you close, inside Firefox on this computer. Nothing is sent anywhere and private windows are never saved. Open a snapshot to bring back windows Firefox itself has forgotten.</p>
+        <div class="snap-settings">
+          <label><input type="checkbox" id="snap-on"> Keep snapshots</label>
+          <label>every
+            <select id="snap-interval">
+              <option value="2">2 minutes</option>
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">60 minutes</option>
+            </select>
+          </label>
+          <button id="snap-now" class="ghost" type="button">Save a snapshot now</button>
+          <button id="snap-clear" class="ghost" type="button">Delete all</button>
+        </div>
+        <ul id="snap-list" class="snap-list"></ul>
+        <p id="snap-empty" class="snaps-intro" hidden>No snapshots yet. The first is taken a minute after Firefox starts, and another whenever something has changed.</p>
+      </details>
+
       <p id="status" class="status" role="status" aria-live="polite"></p>
     </section>
 

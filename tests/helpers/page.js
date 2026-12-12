@@ -19,6 +19,7 @@ function bootManager(opts = {}) {
   const bgPath = path.join(EXT, 'background.js');
   delete require.cache[require.resolve(bgPath)];
   const bg = require(bgPath);
+  const ready = bg.ready;
 
   const html = fs.readFileSync(path.join(EXT, 'manager/manager.html'), 'utf8')
     .replace(/<script src="[^"]*"><\/script>/g, '')
@@ -34,7 +35,7 @@ function bootManager(opts = {}) {
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const page = {
-    w, ff, bg, wait,
+    w, ff, bg, wait, ready,
     $: (s) => w.document.querySelector(s),
     $$: (s) => [...w.document.querySelectorAll(s)],
     /** Drop a fixture file (by name in tests/fixtures) onto the page. */

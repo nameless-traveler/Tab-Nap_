@@ -437,6 +437,70 @@
     }
   }
 
+  /* ------------------------------ snapshots --------------------------- */
+
+  function send(msg) { return browser.runtime.sendMessage(msg); }
+
+  async function refreshSnaps() {
+    var res;
+    try { res = await send({ type: 'lsr-snap-list' }); } catch (e) { return; }
+    if (!res || !res.settings) return;
+    $('#snap-on').checked = !!res.settings.snapshots;
+    var sel = $('#snap-interval');
+    var want = String(res.settings.intervalMin);
+    var known = Array.prototype.some.call(sel.options, function (o) { return o.value === want; });
+    if (!known) sel.append(h('option', { value: want, text: want + ' minutes' }));
+    sel.value = want;
+    sel.disabled = !res.settings.snapshots;
+    $('#snaps-summary').textContent = 'Saved snapshots (' + res.items.length.toLocaleString() + ')';
+    $('#snap-empty').hidden = res.items.length > 0;
+    $('#snap-clear').disabled = !res.items.length;
+    var ul = $('#snap-list');
+    ul.replaceChildren.apply(ul, res.items.map(renderSnapItem));
+  }
+
+  function renderSnapItem(it) {
+    var closed = it.source === 'closed';
+    var counts = closed ? plural(it.tabCount, 'tab') : plural(it.windowCount, 'window') + ', ' + plural(it.tabCount, 'tab');
+    var open = h('button', { type: 'button', class: 'ghost', text: 'Open' });
+    var del = h('button', { type: 'button', class: 'ghost', text: 'Delete', 'aria-label': 'Delete this snapshot' });
+    open.addEventListener('click', function () { openSnapshot(it); });
+    del.addEventListener('click', async function () {
+      await send({ type: 'lsr-snap-delete', id: it.id });
+      refreshSnaps();
+    });
+    return h('li', { class: 'snap' },
+      h('span', { class: 'snap-kind', text: closed ? 'Closed window' : 'Snapshot' }),
+      h('span', { class: 'snap-when', text: fmtDate(it.time) }),
+      h('span', { class: 'snap-count', text: counts }),
+      h('span', { class: 'pair' }, open, del));
+  }
+
+  async function openSnapshot(it) {
+    var res = await send({ type: 'lsr-snap-get', id: it.id });
+    if (!res) {
+      setStatus('That snapshot is no longer available.', 'error');
+      refreshSnaps();
+      return;
+    }
+    var list = LSR.finalize(res.windows.map(function (w) {
+      var g = { kind: w.kind, label: w.label, tabs: w.tabs };
+      if (res.source === 'closed') g.closedAt = res.time;
+      return g;
+    }));
+    var note = (res.source === 'closed' ? 'Window closed ' : 'Snapshot taken ') + fmtDate(res.time) + '.';
+    if (res.source !== 'closed') note += ' Tick the windows you want back.';
+    setStatus('');
+    showGroups(list, note, function (g) { return g.kind === 'closed'; });
+  }
+
+  function sendSettings() {
+    return send({
+      type: 'lsr-settings-set',
+      settings: { snapshots: $('#snap-on').checked, intervalMin: Number($('#snap-interval').value) }
+    }).then(refreshSnaps);
+  }
+
   /* ------------------------------ exporting --------------------------- */
 
   function stamp() {
@@ -630,6 +694,20 @@
     $('#save-json').addEventListener('click', function () { exportSelected('json'); });
     $('#save-html').addEventListener('click', function () { exportSelected('html'); });
 
+    $('#snaps').addEventListener('toggle', function (e) { if (e.target.open) refreshSnaps(); });
+    $('#snap-on').addEventListener('change', sendSettings);
+    $('#snap-interval').addEventListener('change', sendSettings);
+    $('#snap-now').addEventListener('click', async function () {
+      var r = await send({ type: 'lsr-snap-now' });
+      setStatus(r && r.saved ? 'Snapshot saved.' : 'Nothing has changed since the last snapshot.');
+      refreshSnaps();
+    });
+    $('#snap-clear').addEventListener('click', async function () {
+      if (!window.confirm('Delete all saved snapshots? This cannot be undone.')) return;
+      await send({ type: 'lsr-snap-clear' });
+      refreshSnaps();
+    });
+
     $('#restore').addEventListener('click', startRestore);
     $('#stop').addEventListener('click', function () { browser.runtime.sendMessage({ type: 'lsr-cancel' }); });
     $('#copy-skipped').addEventListener('click', copySkipped);
@@ -649,4 +727,5 @@
   }
 
   wire();
+  refreshSnaps();
 })();

@@ -19,6 +19,7 @@ Tab order, pinned state and titles are kept. You can restore whole windows or on
 |---|---|
 | **Firefox's own session file** | Drop `recovery.jsonlz4`, `previous.jsonlz4` or `recovery.baklz4` straight in. No conversion needed. |
 | **This Firefox, right now** | Press *Read current session*. Shows open windows and the windows you closed recently (no file needed). |
+| **Saved snapshots** | The extension's own automatic record of your windows (see [Snapshots](#snapshots-a-safety-net)). Nothing to find or copy. |
 | **JSON / HTML from this extension** | Use *Back up everything* (or *Save the selected windows*) to write a file you can load later. |
 | **Session JSON** | A decompressed `recovery.json` / `sessionstore` JSON (for example the text the Scrounger shows in its box, saved as a `.json` file). |
 | **Session History Scrounger HTML** | The `.html` the [Session History Scrounger](https://www.jeffersonscher.com/ffu/scrounger.html) saves. Back/forward history is ignored; only the tabs are restored. |
@@ -78,6 +79,22 @@ Two things to know. The Scrounger's list only holds each tab's current page and 
 
 > **Privacy:** session files contain your open pages, history and often **cookies**. Never commit one to a public repository. A `private/` folder is already in `.gitignore` for that.
 
+## Snapshots: a safety net
+
+Firefox forgets closed windows after a restart and only remembers three while it runs, so the window you need is often already gone. To cover that, the extension keeps its own copy, on by default:
+
+- **A rolling record of your open windows.** A snapshot is taken a minute after Firefox starts and then every 5 minutes, but only when something has changed.
+- **A copy of every window you close**, taken a moment after you close it.
+- Open the manager and expand **Saved snapshots** to see them. **Open** loads a snapshot into the normal window list, so everything above works on it: pick tabs, search, restore lazily.
+
+Snapshots are thinned over time so storage stays small: all of them for the last hour, then the fullest one per hour for a day, then the fullest one per day for two weeks. Archived closed windows are kept for 60 days (at most 40). Choosing the *fullest* snapshot in each period means a fresh start with a single tab never pushes out a snapshot of a big session.
+
+You can turn snapshots off, change the interval, save one on demand, or delete one or all of them in the same panel.
+
+**Privacy.** Snapshots hold the addresses and titles of your tabs, saved in the extension's storage inside your Firefox profile on this computer. Nothing is sent anywhere. **Private windows are never saved**, and neither are `about:` pages or the manager itself. Because the extension keeps your browsing record, treat your profile folder with the same care as before, and turn snapshots off if you would rather not have one.
+
+Limits: snapshots only hold what the WebExtension API exposes (address, title, pinned state, last used), not back/forward history. If Firefox crashes, you lose at most the changes since the last snapshot.
+
 ## Install
 
 Requires desktop Firefox 120 or newer. Firefox only runs unsigned extensions temporarily, so pick one of these:
@@ -129,13 +146,15 @@ Firefox's session files use Mozilla's `mozLz40` container (an LZ4 block with a s
 ## Permissions and privacy
 
 - `tabs`: read the titles and addresses of your tabs (for backups) and create tabs.
-- `sessions`: read recently closed windows.
+- `sessions`: read recently closed windows and tabs.
+- `storage` and `unlimitedStorage`: keep snapshots inside the extension. Unlimited, because a snapshot of a very large session can be big; the retention policy above keeps the total bounded.
+- `alarms`: run the snapshot timer.
 
 Optional, asked for only when you tick *Open container tabs in their original containers*:
 
 - `cookies`: required by Firefox to open a tab inside a container. Firefox shows no warning for it, and the extension does not read or change any cookie.
 
-The extension makes no network requests and has no analytics. Files you load are read in the page and never uploaded.
+The extension makes no network requests and has no analytics. Files you load are read in the page and never uploaded, and snapshots never leave your profile.
 
 ## Development
 
