@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lazy Session Restore</title>
+  <link rel="icon" href="../icons/icon.svg">
+  <link rel="stylesheet" href="manager.css">
+</head>
+<body>
+  <header class="masthead">
+    <img src="../icons/icon.svg" alt="" width="44" height="44">
+    <div>
+      <h1>Lazy Session Restore</h1>
+      <p>Bring back big sessions without Firefox loading every tab. One tab per window wakes up; the rest sit in the tab bar until you click them.</p>
+    </div>
+  </header>
+
+  <main>
+    <section aria-labelledby="src-h">
+      <h2 id="src-h">Get a session</h2>
+      <div class="source-grid">
+        <label class="drop" for="file">
+          <input type="file" id="file" class="visually-hidden">
+          <strong>Drop a session file anywhere on this page</strong>
+          <span>or click to choose one. Works with Firefox's own backup (<code>recovery.jsonlz4</code>, <code>previous.jsonlz4</code>), session JSON, HTML from the Session History Scrounger, files saved by this extension, and plain lists of links.</span>
+        </label>
+
+        <div class="live">
+          <h3>This Firefox, right now</h3>
+          <p>Read your open windows and the windows you closed recently. No file needed.</p>
+          <button id="read-live" class="btn" type="button">Read current session</button>
+          <div class="backup">
+            <span>Back up everything to a file</span>
+            <span class="pair">
+              <button id="backup-json" class="ghost" type="button">JSON</button>
+              <button id="backup-html" class="ghost" type="button">HTML</button>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <details class="help">
+        <summary>Where is Firefox's own session file?</summary>
+        <p>In Firefox open <code>about:support</code>, click <em>Open Folder</em> next to <em>Profile Folder</em>, then open the <code>sessionstore-backups</code> folder. <code>recovery.jsonlz4</code> is the live session, <code>previous.jsonlz4</code> is the session from before the last restart, and <code>recovery.baklz4</code> is the previous backup. Copy the file somewhere safe first, then drop the copy here.</p>
+      </details>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="picker" hidden aria-labelledby="pick-h">
+      <div class="section-head">
+        <h2 id="pick-h">Choose what to restore</h2>
+        <div class="mini">
+          <button id="sel-all" class="link" type="button">Select all</button>
+          <button id="sel-none" class="link" type="button">Select none</button>
+        </div>
+      </div>
+      <p id="source-note" class="note"></p>
+
+      <div class="options">
+        <fieldset>
+          <legend>Which tab loads in each window?</legend>
+          <label><input type="radio" name="loadMode" value="random" checked> A random one</label>
+          <label><input type="radio" name="loadMode" value="active"> The one that was active</label>
+          <label><input type="radio" name="loadMode" value="first"> The first one</label>
+          <p class="hint">The lit tab in each window below is the one that will load. Open a window's tab list and click any tab to choose it yourself.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Where should the tabs open?</legend>
+          <label><input type="radio" name="target" value="window" checked> A new window for each selection</label>
+          <label><input type="radio" name="target" value="current"> In this window</label>
+        </fieldset>
+      </div>
+
+      <ul id="windows" class="windows"></ul>
+
+      <div class="save-sel">
+        <span>Save the selected windows to a file</span>
+        <span class="pair">
+          <button id="save-json" class="ghost" type="button">JSON</button>
+          <button id="save-html" class="ghost" type="button">HTML</button>
+        </span>
+      </div>
+    </section>
+
+    <section id="result" class="result" hidden aria-live="polite">
+      <h2 id="result-title">Restore finished</h2>
+      <p id="result-text"></p>
+      <ul id="result-errors" class="errors"></ul>
+      <details id="skipped-box" hidden>
+        <summary id="skipped-sum"></summary>
+        <ul id="skipped-reasons" class="reasons"></ul>
+        <textarea id="skipped-text" readonly rows="6" aria-label="Addresses that were skipped"></textarea>
+        <button id="copy-skipped" class="ghost" type="button">Copy addresses</button>
+      </details>
+    </section>
+  </main>
+
+  <footer id="bar" class="bar" hidden>
+    <div class="bar-in">
+      <div id="idle-row" class="bar-row">
+        <p id="summary" class="grow"></p>
+        <button id="restore" class="btn" type="button">Restore selected windows</button>
+      </div>
+      <div id="busy-row" class="bar-row" hidden>
+        <div class="grow">
+          <progress id="prog" value="0" max="1"></progress>
+          <p id="progress-text"></p>
+        </div>
+        <button id="stop" class="ghost" type="button">Stop</button>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../lib/lsr.js"></script>
+  <script src="manager.js"></script>
+</body>
+</html>

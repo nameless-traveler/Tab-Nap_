@@ -1,0 +1,133 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+// background.js expects the browser's `browser` global and `LSR` to exist.
+global.LSR = require('../extension/lib/lsr.js');
+
+/** A tiny stand-in for Firefox: windows hold ordered tabs; some URLs are refused. */
+function fakeFirefox(refuse = (url) => /^(about|file):/.test(url)) {
+  let nextWin = 100;
+  let nextTab = 1;
+  const wins = new Map();
+  const mkTab = (p, w) => ({ id: nextTab++, windowId: w.id, url: p.url, title: p.title, discarded: !!p.discarded, pinned: !!p.pinned });
+  return {
+    wins,
+    windows: {
+      create: async ({ url }) => {
+        if (refuse(url)) throw new Error('Illegal URL: ' + url);
+        const w = { id: nextWin++, tabs: [] };
+        const t = mkTab({ url }, w);
+        w.tabs.push(t);
+        wins.set(w.id, w);
+        return { id: w.id, tabs: [t] };
+      }
+    },
+    tabs: {
+      create: async (p) => {
+        if (refuse(p.url)) throw new Error('Illegal URL: ' + p.url);
+        const w = wins.get(p.windowId);
+        const t = mkTab(p, w);
+        w.tabs.splice(p.index == null ? w.tabs.length : p.index, 0, t);
+        return t;
+      },
+      query: async ({ windowId }) => wins.get(windowId).tabs.slice(),
+      update: async (id, props) => {
+        for (const w of wins.values()) Object.assign(w.tabs.find((t) => t.id === id) || {}, props);
+      }
+    },
+    runtime: { onMessage: { addListener() {} }, sendMessage: async () => {}, getURL: (p) => 'moz-extension://x/' + p },
+    browserAction: { onClicked: { addListener() {} } }
+  };
+}
+
+global.browser = fakeFirefox();
+const bg = require('../extension/background.js');
+
+const mkTabs = (n, extra = () => ({})) =>
+  Array.from({ length: n }, (_, i) => ({ url: `https://site.example/${i}`, title: `Tab ${i}`, ...extra(i) }));
+const urls = (w) => w.tabs.map((t) => t.url);
+const liveOf = (w) => w.tabs.filter((t) => !t.discarded);
+
+test('new window: exactly one tab loads, the rest are discarded, order is preserved', async () => {
+  for (const liveAt of [0, 3, 9]) {
+    global.browser = fakeFirefox();
+    const tabs = mkTabs(10);
+    await bg.runRestore([{ label: 'W', loadIndex: liveAt, tabs }], { target: 'window' });
+    const [w] = [...global.browser.wins.values()];
+    assert.deepEqual(urls(w), tabs.map((t) => t.url), `order with live tab at ${liveAt}`);
+    assert.equal(liveOf(w).length, 1);
+    assert.equal(liveOf(w)[0].url, tabs[liveAt].url);
+    assert.ok(w.tabs.filter((t) => t.discarded).every((t) => t.title.startsWith('Tab ')), 'titles kept for waiting tabs');
+    const s = bg.getState();
+    assert.deepEqual([s.total, s.done, s.loaded, s.waiting, s.skipped.length], [10, 10, 1, 9, 0]);
+  }
+});
+
+test('pinned tabs stay pinned', async () => {
+  global.browser = fakeFirefox();
+  const tabs = mkTabs(4, (i) => ({ pinned: i < 2 }));
+  await bg.runRestore([{ label: 'W', loadIndex: 0, tabs }], { target: 'window' });
+  const [w] = [...global.browser.wins.values()];
+  assert.deepEqual(w.tabs.map((t) => t.pinned), [true, true, false, false]);
+});
+
+test('addresses Firefox refuses are skipped and reported; a refused live tab falls back to the next', async () => {
+  global.browser = fakeFirefox();
+  const tabs = [
+    { url: 'about:support', title: 'Support' },
+    { url: 'https://ok.example/1', title: 'One' },
+    { url: 'file:///tmp/x.html', title: 'Local' },
+    { url: 'https://ok.example/2', title: 'Two' }
+  ];
+  await bg.runRestore([{ label: 'Mixed', loadIndex: 0, tabs }], { target: 'window' });
+  const [w] = [...global.browser.wins.values()];
+  assert.deepEqual(urls(w), ['https://ok.example/1', 'https://ok.example/2']);
+  assert.equal(liveOf(w).length, 1);
+  const s = bg.getState();
+  assert.equal(s.skipped.length, 2);
+  assert.ok(s.skipped.every((k) => k.group === 'Mixed' && k.reason));
+  assert.equal(s.finished, true);
+  assert.equal(s.done, s.total);
+});
+
+test('the chosen live tab is skipped over if it cannot be opened', async () => {
+  global.browser = fakeFirefox((url) => url.endsWith('/bad'));
+  const tabs = [
+    { url: 'https://x.example/a', title: 'a' },
+    { url: 'https://x.example/bad', title: 'bad' },
+    { url: 'https://x.example/c', title: 'c' }
+  ];
+  await bg.runRestore([{ label: 'W', loadIndex: 1, tabs }], { target: 'window' });
+  const [w] = [...global.browser.wins.values()];
+  assert.deepEqual(urls(w), ['https://x.example/a', 'https://x.example/c']);
+  assert.equal(liveOf(w).length, 1);
+  assert.equal(bg.getState().skipped.length, 1);
+});
+
+test('current-window mode appends after existing tabs, one live tab', async () => {
+  global.browser = fakeFirefox();
+  const host = { id: 1, tabs: [{ id: 999, windowId: 1, url: 'moz-extension://x/manager', discarded: false }] };
+  global.browser.wins.set(1, host);
+  const tabs = mkTabs(5);
+  await bg.runRestore([{ label: 'W', loadIndex: 2, tabs }], { target: 'current', windowId: 1 });
+  assert.deepEqual(urls(host), ['moz-extension://x/manager', ...tabs.map((t) => t.url)]);
+  assert.deepEqual(host.tabs.map((t) => !t.discarded), [true, false, false, true, false, false]);
+});
+
+test('several windows in one run, and random choice without loadIndex', async () => {
+  global.browser = fakeFirefox();
+  await bg.runRestore([{ label: 'A', tabs: mkTabs(20) }, { label: 'B', tabs: mkTabs(7) }], { target: 'window', loadMode: 'random' });
+  const wins = [...global.browser.wins.values()];
+  assert.equal(wins.length, 2);
+  assert.deepEqual(wins.map((w) => w.tabs.length), [20, 7]);
+  assert.deepEqual(wins.map((w) => liveOf(w).length), [1, 1]);
+  assert.equal(bg.getState().windowsDone, 2);
+});
+
+test('a loadIndex that points at a skipped tab moves to the next restorable one', () => {
+  const group = { loadIndex: 1, tabs: [{ i: 0 }, { i: 2 }, { i: 3 }] };
+  assert.equal(bg.chooseLive(group), 1);
+  assert.equal(bg.chooseLive({ loadIndex: 9, tabs: [{ i: 0 }, { i: 2 }] }), 0);
+  assert.equal(bg.chooseLive({ tabs: [{ i: 0 }, { i: 1, active: true }] }, 'active'), 1);
+});

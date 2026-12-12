@@ -1,0 +1,8 @@
+node_modules/
+web-ext-artifacts/
+*.xpi
+.DS_Store
+
+# Put your own Firefox session files here. They contain browsing data and
+# cookies and must never be committed.
+private/
