@@ -160,7 +160,7 @@ The extension makes no network requests and has no analytics. Files you load are
 
 ```bash
 npm install
-npm test        # unit tests (Node 18+), no browser needed
+npm test        # unit tests (Node 22 or newer), no browser needed
 npm run lint    # Mozilla's web-ext linter
 npm start       # run in a temporary Firefox profile
 npm run build   # produces web-ext-artifacts/*.zip
@@ -177,6 +177,14 @@ tests/
 ```
 
 All test fixtures are synthetic. The `.jsonlz4` fixture is written with the reference `lz4` encoder, so the decoder is checked against an independent implementation.
+
+## Dependency updates
+
+Dependabot (see `.github/dependabot.yml`) checks the npm packages and the GitHub Actions every Monday and opens **one pull request per update**; nothing is grouped. For each one, CI runs the tests, the linter and a build on Node 22 and Node 24, so merge a pull request when its checks are green. A new release waits 7 days before it is proposed (14 days for a major version); security fixes are not delayed.
+
+If an update does not suit you, close its pull request, or comment `@dependabot ignore this major version` on it. The other updates are unaffected.
+
+Only development tooling (`web-ext`, `jsdom`) and CI are touched. The extension itself has no dependencies.
 
 ## Publishing your own copy
 

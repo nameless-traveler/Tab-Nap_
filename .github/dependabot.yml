@@ -1,0 +1,38 @@
+# Dependabot keeps the tooling current: the npm packages used for tests and
+# linting, and the GitHub Actions used by CI.
+#
+# Every update arrives as its own pull request (nothing is grouped), and CI
+# runs the tests, the linter and a build on Node 22 and Node 24 for each one.
+# Merge a pull request when its checks are green. If one fails, close it or
+# comment "@dependabot ignore this major version"; the others are unaffected.
+version: 2
+
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    # Raise the version written in package.json, not only the lockfile.
+    versioning-strategy: "increase"
+    # Wait a few days after a release before proposing it, and longer for new
+    # major versions. Security updates are not delayed.
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    commit-message:
+      prefix: "ci(deps)"
