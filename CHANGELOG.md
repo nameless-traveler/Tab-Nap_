@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Requires Firefox 142 or newer (was 120). Mozilla requires the manifest's data-collection declaration for new add-on submissions, and that key is only valid from Firefox 140 on desktop and 142 on Android.
+
 ## 1.1.0
 
 - **Renamed from Lazy Session Restore to Tab Nap.** The add-on id, saved-file format and stored snapshots are unchanged, so older backups and snapshots keep working.

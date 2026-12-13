@@ -97,7 +97,7 @@ Limits: snapshots only hold what the WebExtension API exposes (address, title, p
 
 ## Install
 
-Requires desktop Firefox 120 or newer. Firefox only runs unsigned extensions temporarily, so pick one of these:
+Requires desktop Firefox 142 or newer. Firefox only runs unsigned extensions temporarily, so pick one of these:
 
 **Quick try (lasts until you restart Firefox)**
 1. Open `about:debugging#/runtime/this-firefox`
