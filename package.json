@@ -11,7 +11,7 @@
     "build": "web-ext build --source-dir extension --overwrite-dest"
   },
   "devDependencies": {
-    "jsdom": "^26.1.0",
+    "jsdom": "^31.0.1",
     "web-ext": "^10.8.0"
   }
 }
