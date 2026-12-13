@@ -180,7 +180,7 @@ All test fixtures are synthetic. The `.jsonlz4` fixture is written with the refe
 
 ## Dependency updates
 
-Dependabot (see `.github/dependabot.yml`) checks the npm packages and the GitHub Actions every Monday and opens **one pull request per update**; nothing is grouped. For each one, CI runs the tests, the linter and a build on Node 22 and Node 24, so merge a pull request when its checks are green. A new release waits 7 days before it is proposed (14 days for a major version); security fixes are not delayed.
+Dependabot (see `.github/dependabot.yml`) checks the npm packages and the GitHub Actions every Monday and opens **one pull request per update**; nothing is grouped. For each one, CI runs the tests, the linter and a build on Node 22 and Node 24, so merge a pull request when its checks are green. A new npm release waits 7 days before it is proposed (14 days for a major version). GitHub Actions are pinned by major version, so each of their updates is a major one and waits 14 days. Security fixes are not delayed.
 
 If an update does not suit you, close its pull request, or comment `@dependabot ignore this major version` on it. The other updates are unaffected.
 

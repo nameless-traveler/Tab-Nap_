@@ -31,8 +31,11 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 10
+    # GitHub Actions only supports default-days; the semver-*-days options are
+    # rejected for this ecosystem. The workflow pins actions by major version
+    # (for example actions/checkout@v4), so every update proposed here is a
+    # major one, hence the longer wait.
     cooldown:
-      default-days: 7
-      semver-major-days: 14
+      default-days: 14
     commit-message:
       prefix: "ci(deps)"
