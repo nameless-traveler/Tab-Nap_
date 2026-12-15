@@ -79,6 +79,7 @@ function makeFirefox(opts = {}) {
     tabs: {
       create: async (p) => {
         if (refuse(p.url)) throw new Error('Illegal URL: ' + p.url);
+        if (p.pinned && p.discarded) throw new Error('Pinned tabs cannot be created and discarded.'); // as in real Firefox
         checkStore(p.cookieStoreId);
         const w = wins.get(p.windowId);
         const t = mkTab(p, w);

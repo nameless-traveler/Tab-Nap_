@@ -164,16 +164,27 @@ async function restoreGroup(group, opts) {
       windowId: windowId,
       url: t.url,
       active: false,
-      pinned: !!t.pinned,
       index: inNewWindow ? (k < liveCreated ? before : count) : nextIndex
     };
     if (t.cookieStoreId) props.cookieStoreId = t.cookieStoreId;
-    if (!isLive) {
+    if (isLive) {
+      if (t.pinned) props.pinned = true;
+    } else {
       props.discarded = true; // appears in the tab bar, loads nothing
       if (t.title) props.title = t.title;
     }
     try {
-      await createTab(props);
+      const made = await createTab(props);
+      // Firefox refuses to create a tab that is both pinned and discarded
+      // ("Pinned tabs cannot be created and discarded"), but pinning it
+      // afterwards works and keeps it discarded.
+      if (t.pinned && !isLive) {
+        try {
+          await browser.tabs.update(made.id, { pinned: true });
+        } catch (e) {
+          /* pinning is cosmetic */
+        }
+      }
       if (inNewWindow) {
         count++;
         if (k < liveCreated) before++;

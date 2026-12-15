@@ -172,3 +172,25 @@ test('when containers are switched off in Firefox everything still opens', async
   assert.equal(w.tabs.length, 2);
   assert.equal(bg.getState().containerFallback, 1);
 });
+
+test('pinned tabs that are not the loading one are created waiting, then pinned', async () => {
+  // Firefox refuses to create a tab that is both pinned and discarded, so the
+  // restore has to pin each waiting tab after creating it.
+  const ff = fakeFirefox();
+  const tabs = mkTabs(6, (i) => ({ pinned: i < 3 }));
+  await bg.runRestore([{ label: 'W', loadIndex: 4, tabs }], { target: 'window' });
+  const [w] = [...ff.wins.values()];
+  assert.deepEqual(w.tabs.map((t) => t.pinned), [true, true, true, false, false, false]);
+  assert.deepEqual(w.tabs.map((t) => t.discarded), [true, true, true, true, false, true], 'the pinned ones still wait');
+  assert.deepEqual(urls(w), tabs.map((t) => t.url));
+  assert.equal(bg.getState().skipped.length, 0, 'none of them is skipped');
+});
+
+test('a pinned loading tab in the current window is created pinned', async () => {
+  const ff = fakeFirefox();
+  ff.wins.set(1, { id: 1, tabs: [{ id: 999, windowId: 1, url: 'moz-extension://x/manager', discarded: false }] });
+  const tabs = mkTabs(3, (i) => ({ pinned: i < 2 }));
+  await bg.runRestore([{ label: 'W', loadIndex: 0, tabs }], { target: 'current', windowId: 1 });
+  const host = ff.wins.get(1);
+  assert.deepEqual(host.tabs.slice(1).map((t) => [t.pinned, t.discarded]), [[true, false], [true, true], [false, true]]);
+});
