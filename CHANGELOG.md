@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
+- **Fixed: snapshots did not work in 1.1.0.** The manifest left out the `storage`, `unlimitedStorage` and `alarms` permissions, so the background script stopped at startup: the *Saved snapshots* panel stayed empty and no snapshot or closed-window archive was ever taken. Everything else (restoring, searching, containers) was unaffected.
+- **Fixed: pinned tabs that were not the one loading were skipped.** Firefox refuses to create a tab that is both pinned and waiting, so such tabs are now created waiting and pinned afterwards.
+- A restore that opens nothing (every selected tab already open, for example) now says so and shows the reasons straight away, instead of "Opened 0 tabs".
 - Requires Firefox 142 or newer (was 120). Mozilla requires the manifest's data-collection declaration for new add-on submissions, and that key is only valid from Firefox 140 on desktop and 142 on Android.
+- New end-to-end tests run the extension in a real Firefox (`npm run test:e2e`, and in CI). A manifest test now checks that the permissions match what the code uses.
 
 ## 1.1.0
 

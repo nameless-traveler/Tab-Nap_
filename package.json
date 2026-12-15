@@ -1,6 +1,6 @@
 {
   "name": "tab-nap",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Firefox extension that restores huge sessions lazily: one tab loads, the rest wait.",
   "license": "MIT",
