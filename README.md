@@ -161,6 +161,7 @@ The extension makes no network requests and has no analytics. Files you load are
 ```bash
 npm install
 npm test        # unit tests (Node 22 or newer), no browser needed
+npm run test:e2e   # end-to-end tests in a real headless Firefox (see below)
 npm run lint    # Mozilla's web-ext linter
 npm start       # run in a temporary Firefox profile
 npm run build   # produces web-ext-artifacts/*.zip
@@ -175,6 +176,14 @@ extension/
 tests/
   fixtures/              synthetic sessions; make_fixtures.py regenerates them
 ```
+
+The unit tests use a simulated Firefox. The **end-to-end tests** (`tests/e2e`) run the real extension in a real headless Firefox and look at the actual tab bar: how many tabs are loaded, which are pinned, what the server really received. They need Firefox 142 or newer and geckodriver, found on the `PATH` or through two optional variables:
+
+```bash
+FIREFOX_BIN=/path/to/firefox GECKODRIVER=/path/to/geckodriver npm run test:e2e
+```
+
+They run in CI too (`.github/workflows/e2e.yml`). They exist because the simulation once hid a missing manifest permission and a pinned-tab rule that only the real browser enforces.
 
 All test fixtures are synthetic. The `.jsonlz4` fixture is written with the reference `lz4` encoder, so the decoder is checked against an independent implementation.
 

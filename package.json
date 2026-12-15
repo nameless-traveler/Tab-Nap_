@@ -8,10 +8,12 @@
     "test": "node --test",
     "lint": "web-ext lint --source-dir extension",
     "start": "web-ext run --source-dir extension",
-    "build": "web-ext build --source-dir extension --overwrite-dest"
+    "build": "web-ext build --source-dir extension --overwrite-dest",
+    "test:e2e": "node --test tests/e2e/extension.e2e.js"
   },
   "devDependencies": {
     "jsdom": "^31.0.1",
+    "selenium-webdriver": "^4.55.0",
     "web-ext": "^10.9.0"
   }
 }

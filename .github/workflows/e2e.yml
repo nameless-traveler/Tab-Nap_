@@ -1,0 +1,31 @@
+name: E2E (real Firefox)
+
+# Runs the real extension in a real headless Firefox and checks the actual tab
+# bar. The unit tests in ci.yml use a simulated Firefox; this checks that the
+# simulation matches the browser. Kept separate so a Firefox hiccup never hides
+# the result of the unit tests.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Show the browser in use
+        run: |
+          firefox --version || true
+          geckodriver --version || true
+      - run: npm run test:e2e
