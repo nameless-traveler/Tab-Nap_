@@ -1,5 +1,19 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Like Firefox, only hand an extension the APIs its manifest asks for. A missing
+// permission then shows up as `browser.alarms is undefined`, as it does for real.
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'manifest.json'), 'utf8'));
+const API_PERMISSION = { storage: 'storage', alarms: 'alarms', sessions: 'sessions' };
+function withManifestPermissions(api) {
+  Object.keys(API_PERMISSION).forEach((ns) => {
+    if (!(MANIFEST.permissions || []).includes(API_PERMISSION[ns])) delete api[ns];
+  });
+  return api;
+}
+
 /**
  * A small stand-in for Firefox's WebExtension API, shared by the tests.
  *
@@ -108,20 +122,20 @@ function makeFirefox(opts = {}) {
     browserAction: { onClicked: { addListener() {} } }
   };
 
-  const bg = Object.assign({}, shared, {
+  const bg = withManifestPermissions(Object.assign({}, shared, {
     runtime: {
       getURL: (p) => 'moz-extension://x/' + p,
       onMessage: { addListener: (f) => bgListeners.push(f) },
       sendMessage: async (m) => deliver(pageListeners, m)
     }
-  });
-  const page = Object.assign({}, shared, {
+  }));
+  const page = withManifestPermissions(Object.assign({}, shared, {
     runtime: {
       getURL: (p) => 'moz-extension://x/' + p,
       onMessage: { addListener: (f) => pageListeners.push(f) },
       sendMessage: async (m) => deliver(bgListeners, m)
     }
-  });
+  }));
   return {
     wins, bg, page, store, alarms,
     setClosed: (list) => { closedList = list; },

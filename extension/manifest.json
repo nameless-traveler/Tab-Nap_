@@ -20,7 +20,10 @@
   },
   "permissions": [
     "tabs",
-    "sessions"
+    "sessions",
+    "storage",
+    "unlimitedStorage",
+    "alarms"
   ],
   "optional_permissions": [
     "cookies"
