@@ -274,3 +274,33 @@ test('snapshot settings, delete and delete-all', async () => {
   assert.equal(p.$$('#snap-list .snap').length, 0);
   assert.ok(!p.$('#snap-empty').hidden);
 });
+
+test('when every selected tab is skipped the result says so and shows the reasons', async () => {
+  const p = bootManager({ now: NOW });
+  const open = Array.from({ length: 40 }, (_, i) => i).filter((i) => i === 3 || (i >= 30 && i <= 39));
+  p.ff.wins.set(1, { id: 1, tabs: open.map((i) => ({ id: 100 + i, windowId: 1, url: 'https://example.com/articles/' + i })) });
+  await p.drop('recovery.jsonlz4');
+  p.$('#sel-none').click();
+  await p.search('articles/3');
+  p.$('#match-on').click(); // articles 3 and 30 to 39: eleven tabs, all already open
+  p.$('#restore').click();
+  await p.wait(300);
+  assert.equal(p.$('#result-text').textContent, 'No tabs were opened. 11 selected tabs were skipped; the reasons are listed here.');
+  assert.equal(p.$('#skipped-box').open, true, 'the reasons are shown without another click');
+  assert.match(p.$('#skipped-reasons').textContent, /11 × already open in Firefox/);
+  assert.equal([...p.ff.wins.values()].length, 1, 'no window was created');
+});
+
+test('a normal result keeps the skipped list collapsed', async () => {
+  const p = bootManager({ now: NOW });
+  p.ff.wins.set(1, { id: 1, tabs: [{ id: 900, windowId: 1, url: 'https://example.com/articles/3' }] });
+  await p.drop('recovery.jsonlz4');
+  p.$('#sel-none').click();
+  await p.search('articles/3');
+  p.$('#match-on').click();
+  p.$('#restore').click();
+  await p.wait(300);
+  assert.match(p.$('#result-text').textContent, /^Opened 10 tabs: 1 loading now and 9 waiting/);
+  assert.equal(p.$('#skipped-box').open, false);
+  assert.match(p.$('#skipped-sum').textContent, /1 tab skipped/);
+});

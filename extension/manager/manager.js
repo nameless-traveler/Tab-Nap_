@@ -596,9 +596,15 @@
     $('#result').hidden = false;
     $('#result-title').textContent = s.cancelled ? 'Restore stopped' : 'Restore finished';
     var opened = (s.loaded || 0) + (s.waiting || 0);
-    $('#result-text').textContent =
-      'Opened ' + plural(opened, 'tab') + ': ' + (s.loaded || 0).toLocaleString() + ' loading now and ' +
-      (s.waiting || 0).toLocaleString() + ' waiting. Click a waiting tab in the tab bar to load it.';
+    var skippedCount = (s.skipped || []).length;
+    if (!opened && skippedCount) {
+      $('#result-text').textContent = 'No tabs were opened. ' + plural(skippedCount, 'selected tab') +
+        (skippedCount === 1 ? ' was' : ' were') + ' skipped; the reasons are listed here.';
+    } else {
+      $('#result-text').textContent =
+        'Opened ' + plural(opened, 'tab') + ': ' + (s.loaded || 0).toLocaleString() + ' loading now and ' +
+        (s.waiting || 0).toLocaleString() + ' waiting. Click a waiting tab in the tab bar to load it.';
+    }
 
     var boxes = [];
     if (s.inContainer) boxes.push(plural(s.inContainer, 'tab') + ' opened in their original containers.');
@@ -611,6 +617,7 @@
     var skipped = s.skipped || [];
     lastSkipped = skipped;
     $('#skipped-box').hidden = !skipped.length;
+    $('#skipped-box').open = !opened && skipped.length > 0; // nothing opened: show why straight away
     if (skipped.length) {
       $('#skipped-sum').textContent = plural(skipped.length, 'tab') + ' skipped';
       var counts = {};
