@@ -1,8 +1,21 @@
 # Tab Nap
 
-A Firefox extension that brings back big windows and sessions **without loading every tab**.
+Restore Firefox windows and tabs **selectively and lazily**, and keep a safety net for windows Firefox itself has forgotten.
 
-Firefox's own *Restore previous session* / *Reopen all tabs* loads (or tries to load) every tab at once. With 60+ tabs that fills your RAM and Firefox crashes. This extension restores a window the way Firefox does on a normal startup with "load tabs on demand": **one tab loads, all the others appear in the tab bar with their titles but stay asleep** until you click them.
+Pick a window from a session file, from your running Firefox or from Tab Nap's own snapshots, tick only the tabs you want, and Tab Nap opens each window with **one tab loaded while all the others wait in the tab bar** (with their titles) until you click them.
+
+## What Firefox already does, and what Tab Nap adds
+
+Firefox can already reopen a recently closed window lazily, so lazy loading alone is not the point. Tab Nap is for what Firefox does not do. These results were measured in Firefox 162 with its default settings; [docs/FIREFOX-BEHAVIOUR.md](docs/FIREFOX-BEHAVIOUR.md) has the details and the limits of the measurement.
+
+| Situation | Firefox on its own | With Tab Nap |
+|---|---|---|
+| Reopen a recently closed window | Lazy: of 30 tabs, 1 loaded and 29 waiting | The same, and you choose which tabs |
+| "Restore all" recently closed tabs | Every tab loads at once | One tab loads, the rest wait |
+| How much it remembers | The last 5 closed windows and 25 closed tabs | Every closed window it sees, for up to 60 days (at most 40), plus rolling snapshots |
+| After a restart | Closed windows are forgotten, unless Firefox is set to restore your previous session | The archive and snapshots survive restarts |
+| A session file such as `recovery.jsonlz4` | No way to open it and pick from it | Drop it in, then tick what you want |
+| Choosing tabs, searching, filtering by last used | Not possible | Yes |
 
 ## What it does
 
@@ -39,7 +52,7 @@ Use the extension itself. This is the easiest route and gives you the cleanest f
 2. To save everything at once, press **JSON** or **HTML** next to *Back up everything to a file*. Firefox downloads `firefox-session-YYYY-MM-DD_HHMM.json` (or `.html`) to your Downloads folder.
 3. To save only some windows, press **Read current session**, tick the windows you want, then press **JSON** or **HTML** next to *Save the selected windows to a file*.
 
-*Read current session* also lists windows you closed recently, ready to restore with no file at all. Firefox only remembers the last few closed windows (3 by default) and forgets them when it restarts, so save a backup **before** you restart. Making a backup now and then is a good habit; it takes two clicks.
+*Read current session* also lists windows you closed recently, ready to restore with no file at all. Firefox only remembers the last 5 closed windows by default and normally forgets them when it restarts, so save a backup **before** you restart. Making a backup now and then is a good habit; it takes two clicks.
 
 ### B. Firefox crashed or restarted: use Firefox's own session file
 
@@ -81,7 +94,7 @@ Two things to know. The Scrounger's list only holds each tab's current page and 
 
 ## Snapshots: a safety net
 
-Firefox forgets closed windows after a restart and only remembers three while it runs, so the window you need is often already gone. To cover that, the extension keeps its own copy, on by default:
+Firefox only remembers the last 5 closed windows, and by default it forgets them when it restarts (unless it is set to restore your previous session), so the window you need is often already gone. To cover that, the extension keeps its own copy, on by default:
 
 - **A rolling record of your open windows.** A snapshot is taken a minute after Firefox starts and then every 5 minutes, but only when something has changed.
 - **A copy of every window you close**, taken a moment after you close it.
@@ -139,7 +152,7 @@ Firefox's session files use Mozilla's `mozLz40` container (an LZ4 block with a s
 - **Back/forward history is not restored.** The WebExtension API cannot write history entries; each tab restarts with just its current page.
 - **Container tabs open in the default container** unless you tick the container option. It only works for containers that still exist with the same id in the current profile.
 - **`about:` pages, `file:` pages and similar are skipped** (e.g. `about:support`). Firefox does not let extensions open them. They are listed after the restore so you can open them by hand. `about:reader` tabs are converted back to the original article address.
-- **Firefox only remembers a few closed windows** in a live session (3 by default; raise `browser.sessionstore.max_windows_undo` in `about:config`), and forgets them on restart. For older windows, use a saved snapshot or the session file.
+- **Firefox only remembers a few closed windows** (5 by default; raise `browser.sessionstore.max_windows_undo` in `about:config`), and by default forgets them on restart. For older windows, use a saved snapshot or the session file.
 - **Tab groups, window size and position** are not restored.
 - The Session History Scrounger HTML has no "active tab" information, so *The one that was active* loads the first tab for those files.
 

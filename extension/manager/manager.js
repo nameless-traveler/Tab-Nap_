@@ -428,8 +428,8 @@
       }
       var closedCount = list.filter(function (g) { return g.kind === 'closed'; }).length;
       var note = closedCount
-        ? 'Closed windows are ticked. Firefox only remembers the last few closed windows (3 by default).'
-        : 'No recently closed windows were found. Firefox only remembers the last few (3 by default), and none are kept after a restart.';
+        ? 'Closed windows are ticked. Firefox itself only remembers the last 5 closed windows by default.'
+        : 'No recently closed windows were found. Firefox only remembers the last 5 by default, and normally forgets them when it restarts.';
       setStatus('');
       showGroups(list, note, function (g) { return g.kind === 'closed'; });
     } catch (e) {

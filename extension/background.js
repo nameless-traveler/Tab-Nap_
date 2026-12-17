@@ -271,8 +271,8 @@ async function runRestore(groups, options) {
 /*
  * A safety net. Every few minutes the open windows are saved inside the
  * extension's own storage (never sent anywhere), and every window you close
- * is copied there too, because Firefox itself forgets closed windows after a
- * restart and keeps only three. Private windows are never saved.
+ * is copied there too, because Firefox itself keeps only the last five and, by
+ * default, forgets them when it restarts. Private windows are never saved.
  */
 
 const SNAP_KEY = 'lsr_snapshots';
