@@ -208,6 +208,10 @@ If an update does not suit you, close its pull request, or comment `@dependabot 
 
 Only development tooling (`web-ext`, `jsdom`) and CI are touched. The extension itself has no dependencies.
 
+## Roadmap
+
+What is planned and why is in [docs/ROADMAP.md](docs/ROADMAP.md), and the work list is in [docs/TASKS.md](docs/TASKS.md). What Firefox does on its own, measured, is in [docs/FIREFOX-BEHAVIOUR.md](docs/FIREFOX-BEHAVIOUR.md).
+
 ## Publishing your own copy
 
 Before you publish or sign your own build, put your own name in `LICENSE` and change the `id` in `extension/manifest.json` to one that is yours. Firefox treats a different `id` as a different add-on, so snapshots saved under the old `id` are not carried over.
