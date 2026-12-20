@@ -279,6 +279,25 @@ const SNAP_KEY = 'lsr_snapshots';
 const SETTINGS_KEY = 'lsr_settings';
 const ALARM = 'lsr-snapshot';
 const DEFAULT_SETTINGS = { snapshots: true, intervalMin: 5 };
+const SCHEMA = 1; // format version of stored snapshot and settings records.
+/*
+ * A record without `schema` was written before this constant existed, so it is
+ * version 1 and is accepted as such. Unknown extra fields are ignored, so a
+ * record from the future that only adds fields is still readable. A record
+ * whose `schema` is newer than SCHEMA is refused: it is left in storage
+ * untouched and never returned, so upgrading never destroys data this code
+ * cannot read.
+ *
+ * To add version 2: bump SCHEMA to 2, write `schema: 2` everywhere a record is
+ * created (below in takeSnapshot and archiveClosedWindows, and in cleanSettings),
+ * add a migration step in loadSnaps()/applySettings() that converts version-1
+ * records (the ones still missing `schema`) to version 2, and keep refusing
+ * anything whose schema is above SCHEMA.
+ */
+function readableSchema(record) {
+  const v = record && record.schema;
+  return v === undefined || v <= SCHEMA; // missing => version 1; newer => refused
+}
 
 let settings = Object.assign({}, DEFAULT_SETTINGS);
 let chain = Promise.resolve(); // storage writes happen one at a time
@@ -297,7 +316,8 @@ function newId() {
 
 async function loadSnaps() {
   const r = await browser.storage.local.get(SNAP_KEY);
-  return Array.isArray(r[SNAP_KEY]) ? r[SNAP_KEY] : [];
+  const list = Array.isArray(r[SNAP_KEY]) ? r[SNAP_KEY] : [];
+  return list.filter(function (s) { return readableSchema(s); });
 }
 
 async function saveSnaps(list) {
@@ -305,10 +325,12 @@ async function saveSnaps(list) {
 }
 
 function cleanSettings(raw) {
-  const out = Object.assign({}, DEFAULT_SETTINGS);
-  if (raw && typeof raw.snapshots === 'boolean') out.snapshots = raw.snapshots;
-  const n = Math.round(Number(raw && raw.intervalMin));
-  if (n >= 1 && n <= 240) out.intervalMin = n;
+  const out = Object.assign({}, DEFAULT_SETTINGS, { schema: SCHEMA });
+  if (raw && readableSchema(raw)) {
+    if (typeof raw.snapshots === 'boolean') out.snapshots = raw.snapshots;
+    const n = Math.round(Number(raw && raw.intervalMin));
+    if (n >= 1 && n <= 240) out.intervalMin = n;
+  }
   return out;
 }
 
@@ -362,7 +384,7 @@ async function takeSnapshot(force) {
     const list = await loadSnaps();
     const last = list.find(function (s) { return s.source === 'auto'; });
     if (last && last.sig === sig && last.tabCount === count) return null;
-    const snap = { id: newId(), time: Date.now(), source: 'auto', sig: sig, tabCount: count, windows: windows };
+    const snap = { id: newId(), time: Date.now(), source: 'auto', schema: SCHEMA, sig: sig, tabCount: count, windows: windows };
     await saveSnaps([snap].concat(list));
     return snap.id;
   });
@@ -396,7 +418,8 @@ async function archiveClosedWindows() {
       const known = list.some(function (s) { return s.source === 'closed' && s.sig === sig && s.tabCount === it.tabs.length; });
       if (known) return;
       list.push({
-        id: newId(), time: it.time, source: 'closed', sig: sig, tabCount: it.tabs.length,
+        id: newId(), time: it.time, source: 'closed', schema: SCHEMA,
+        sig: sig, tabCount: it.tabs.length,
         windows: [{ kind: 'closed', label: 'Closed window', tabs: it.tabs }]
       });
       added = true;
