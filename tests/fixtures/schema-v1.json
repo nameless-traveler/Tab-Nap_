@@ -1,0 +1,16 @@
+{
+  "id": "schema-v1-fixture",
+  "time": 1796716650685,
+  "source": "auto",
+  "tabCount": 2,
+  "windows": [
+    {
+      "kind": "open",
+      "label": "Window 1",
+      "tabs": [
+        { "url": "https://a.example/1", "title": "A one", "pinned": true, "active": true },
+        { "url": "https://a.example/2", "title": "A two" }
+      ]
+    }
+  ]
+}

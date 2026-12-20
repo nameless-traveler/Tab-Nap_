@@ -1,6 +1,7 @@
 node_modules/
 web-ext-artifacts/
 *.xpi
+.cache/npm/
 .DS_Store
 
 # Put your own Firefox session files here. They contain browsing data and

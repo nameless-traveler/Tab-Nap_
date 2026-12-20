@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Versioned stored data.** Snapshots and settings now carry a `schema` number (1). Records without one are treated as version 1, unknown extra fields are tolerated, and data from a newer schema version is refused without being deleted, so upgrading never loses snapshots this code cannot read.
+
 ## 1.1.1
 
 - **Fixed: snapshots did not work in 1.1.0.** The manifest left out the `storage`, `unlimitedStorage` and `alarms` permissions, so the background script stopped at startup: the *Saved snapshots* panel stayed empty and no snapshot or closed-window archive was ever taken. Everything else (restoring, searching, containers) was unaffected.
