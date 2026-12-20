@@ -197,6 +197,9 @@ body.dragging .drop { border-color: var(--lamp); background: var(--lamp-soft); }
 }
 .snap-kind { font-weight: 600; }
 .snap-when, .snap-count { color: var(--slate); }
+.health-bad { color: #b3261e; font-weight: 600; }
+.health-good { color: var(--slate); }
+@media (prefers-color-scheme: dark) { .health-bad { color: #ff8a80; } }
 @media (max-width: 40rem) { .snap { grid-template-columns: 1fr auto; } }
 
 .status { min-height: 1.5rem; margin: .8rem 0 0; }

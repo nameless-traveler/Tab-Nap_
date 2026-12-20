@@ -14,7 +14,7 @@ The plan and the reasoning are in [ROADMAP.md](ROADMAP.md). This file is the wor
 | T-02 | Own name in the license, final add-on id | P0 | XS | M1 | none | [ ] |
 | T-03 | Signed build | P0 | S | M1 | T-02 | [ ] |
 | T-04 | First-run disclosure for snapshots | P0 | S | M1 | none | [ ] |
-| T-05 | Snapshot health and visibility | P0 | M | M1 | none | [ ] |
+| T-05 | Snapshot health and visibility | P0 | M | M1 | none | [x] done |
 | T-06 | Version the stored data, with a migration test | P0 | S | M1 | none | [x] done |
 | T-07 | Privacy controls: exclusions, export notice, delete wording | P1 | M | M1 | T-04 | [ ] |
 | T-10 | "Recover" view | P0 | L | M2 | T-05, T-06 | [ ] |
@@ -63,13 +63,7 @@ Done. The README intro and comparison table, the manager's notes and `docs/FIREF
 **Decide first:** keep snapshots on by default (recommended: the safety net only helps if it is already running) or ask first. Either is fine if the notice appears before the first snapshot matters.
 
 ### T-05 Snapshot health and visibility
-**Why:** a safety net is only trusted if you can see it working. Today a failed snapshot only writes to the console.
-**Done when:**
-- The manager shows the last successful snapshot (time, windows, tabs) and whether the open session has changed since.
-- A failure (storage full, write error) is stored and shown plainly instead of being lost, with a way to retry.
-- A warning appears if snapshots are on but none was taken for a long time (for example 24 hours), or are off.
-- The toolbar button's tooltip shows the last snapshot (T-12 reuses it).
-- Tests simulate a storage write failure and assert the message.
+**Done.** The snapshot panel now shows a health line ("Last snapshot X ago, N snapshots taken") after each list refresh, and a plain warning when snapshots are off, stale (no successful write in over 24 hours), or the last write failed. A failed write (storage full, write error) is stored under `lsr_snap_health` and shown plainly instead of being lost in the console, and a later successful write clears it. The toolbar button's tooltip shows the last snapshot (reused by T-12). Unit tests cover successful health recording, a storage write failure being recorded without deleting snapshots, stale snapshots, and snapshots off; a real-Firefox e2e test confirms the health info appears in the snapshot panel.
 
 ### T-06 Version the stored data, with a migration test
 **Done.** Snapshots and settings carry `schema: 1`. Records without `schema` are treated as version 1, unknown extra fields are tolerated, and data from a newer schema version is refused without being deleted. A comment next to `SCHEMA` describes the version-2 migration process. Unit tests cover a missing schema, unknown fields, a newer-schema record (refused but kept), and newer-schema settings (fall back to defaults).

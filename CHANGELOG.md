@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Snapshot health and visibility.** The *Saved snapshots* panel now shows a health line (when the last successful snapshot was taken, how many snapshots exist) and a plain warning if snapshots are off, stale (no successful write in over a day), or the last write failed. A failed write is stored under `lsr_snap_health` and shown plainly instead of being lost in the console, and a later successful write clears it. The toolbar button's tooltip shows the last snapshot.
 - **Versioned stored data.** Snapshots and settings now carry a `schema` number (1). Records without one are treated as version 1, unknown extra fields are tolerated, and data from a newer schema version is refused without being deleted, so upgrading never loses snapshots this code cannot read.
 
 ## 1.1.1

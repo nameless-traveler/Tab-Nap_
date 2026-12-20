@@ -277,9 +277,12 @@ async function runRestore(groups, options) {
 
 const SNAP_KEY = 'lsr_snapshots';
 const SETTINGS_KEY = 'lsr_settings';
+const SNAP_HEALTH_KEY = 'lsr_snap_health';
 const ALARM = 'lsr-snapshot';
 const DEFAULT_SETTINGS = { snapshots: true, intervalMin: 5 };
 const SCHEMA = 1; // format version of stored snapshot and settings records.
+// A snapshot is considered stale when nothing successful has been taken for this long.
+const STALE_MS = 24 * 60 * 60 * 1000;
 /*
  * A record without `schema` was written before this constant existed, so it is
  * version 1 and is accepted as such. Unknown extra fields are ignored, so a
@@ -318,6 +321,59 @@ async function loadSnaps() {
   const r = await browser.storage.local.get(SNAP_KEY);
   const list = Array.isArray(r[SNAP_KEY]) ? r[SNAP_KEY] : [];
   return list.filter(function (s) { return readableSchema(s); });
+}
+
+/* --------------------------- snapshot health --------------------------- */
+/*
+ * Tracks whether snapshots are actually being taken and whether the last
+ * write failed. A failed write (storage full, write error) is recorded and
+ * shown plainly instead of being lost in the console. The health record is
+ * keyed like everything else by the add-on's storage, so it survives
+ * restarts and is never sent anywhere.
+ */
+const DEFAULT_HEALTH = { ok: true, lastError: null, lastErrorTime: 0, lastSuccess: 0, count: 0 };
+
+async function loadHealth() {
+  const r = await browser.storage.local.get(SNAP_HEALTH_KEY);
+  const h = r[SNAP_HEALTH_KEY];
+  if (h && typeof h === 'object') {
+    return Object.assign({}, DEFAULT_HEALTH, h);
+  }
+  return Object.assign({}, DEFAULT_HEALTH);
+}
+
+async function saveHealth(h) {
+  await browser.storage.local.set({ [SNAP_HEALTH_KEY]: h });
+}
+
+/*
+ * recordSuccess/recordFailure are only ever called from within takeSnapshot
+ * and archiveClosedWindows, which already run inside `locked`, so they write
+ * storage directly instead of re-entering `locked` (which would deadlock).
+ */
+function recordSuccess() {
+  return (async function () {
+    const h = await loadHealth();
+    h.ok = true;
+    h.lastError = null;
+    h.lastSuccess = Date.now();
+    h.count = (h.count || 0) + 1;
+    await saveHealth(h);
+  })();
+}
+
+function recordFailure(err) {
+  return (async function () {
+    const h = await loadHealth();
+    h.ok = false;
+    h.lastError = reasonOf(err);
+    h.lastErrorTime = Date.now();
+    await saveHealth(h);
+  })();
+}
+
+function healthStale(h) {
+  return h.ok && h.lastSuccess && Date.now() - h.lastSuccess > STALE_MS;
 }
 
 async function saveSnaps(list) {
@@ -385,8 +441,15 @@ async function takeSnapshot(force) {
     const last = list.find(function (s) { return s.source === 'auto'; });
     if (last && last.sig === sig && last.tabCount === count) return null;
     const snap = { id: newId(), time: Date.now(), source: 'auto', schema: SCHEMA, sig: sig, tabCount: count, windows: windows };
-    await saveSnaps([snap].concat(list));
-    return snap.id;
+    try {
+      await saveSnaps([snap].concat(list));
+      await recordSuccess();
+      await updateToolbarTitle();
+      return snap.id;
+    } catch (e) {
+      await recordFailure(e);
+      throw e;
+    }
   });
 }
 
@@ -424,7 +487,15 @@ async function archiveClosedWindows() {
       });
       added = true;
     });
-    if (added) await saveSnaps(list);
+    if (added) {
+      try {
+        await saveSnaps(list);
+        await recordSuccess();
+        await updateToolbarTitle();
+      } catch (e) {
+        await recordFailure(e);
+      }
+    }
   });
 }
 
@@ -435,7 +506,9 @@ function describeSnap(s) {
 async function handleSnapshotMessage(msg) {
   switch (msg.type) {
     case 'lsr-snap-list':
-      return { settings: settings, items: (await loadSnaps()).map(describeSnap) };
+      return { settings: settings, items: (await loadSnaps()).map(describeSnap), health: await loadHealth() };
+    case 'lsr-snap-health':
+      return { ok: true, health: await loadHealth() };
     case 'lsr-snap-get': {
       const found = (await loadSnaps()).find(function (s) { return s.id === msg.id; });
       return found ? { time: found.time, source: found.source, windows: found.windows } : null;
@@ -460,6 +533,29 @@ async function handleSnapshotMessage(msg) {
 }
 
 /* ---------------------------- wiring ---------------------------- */
+
+function fmtAgoMs(ms) {
+  const days = Math.round(ms / 86400000);
+  const hours = Math.round(ms / 3600000);
+  const mins = Math.round(ms / 60000);
+  if (days >= 1) return days + ' day' + (days === 1 ? '' : 's') + ' ago';
+  if (hours >= 1) return hours + ' hour' + (hours === 1 ? '' : 's') + ' ago';
+  return mins + ' minute' + (mins === 1 ? '' : 's') + ' ago';
+}
+
+async function updateToolbarTitle() {
+  try {
+    if (!browser.browserAction || typeof browser.browserAction.setTitle !== 'function') return;
+    const list = await loadSnaps();
+    browser.browserAction.setTitle({ title: fmtSnapTitleWithList(list) });
+  } catch (e) { /* best effort */ }
+}
+
+function fmtSnapTitleWithList(list) {
+  if (!list.length) return 'Tab Nap';
+  const newest = list[0];
+  return 'Tab Nap · last snapshot ' + fmtAgoMs(Date.now() - newest.time);
+}
 
 async function openManager() {
   const url = browser.runtime.getURL(MANAGER_PATH);
@@ -498,7 +594,7 @@ browser.runtime.onMessage.addListener(function (msg) {
 });
 
 browser.alarms.onAlarm.addListener(function (alarm) {
-  if (alarm.name === ALARM) takeSnapshot(false).catch(function (e) { console.error(e); });
+  if (alarm.name === ALARM) takeSnapshot(false).catch(function (e) { recordFailure(e).catch(function () {}); console.error(e); });
 });
 
 browser.windows.onRemoved.addListener(function () {

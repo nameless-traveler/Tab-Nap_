@@ -104,6 +104,8 @@ Snapshots are thinned over time so storage stays small: all of them for the last
 
 You can turn snapshots off, change the interval, save one on demand, or delete one or all of them in the same panel.
 
+**Snapshot health.** Expanding **Saved snapshots** shows a health line: when the last successful snapshot was taken, how many snapshots exist, and a plain warning if snapshots are off, stale (no successful write in over a day), or the last write failed. The toolbar button's tooltip shows the last snapshot too. A failed write is stored and shown instead of being lost.
+
 **Privacy.** Snapshots hold the addresses and titles of your tabs, saved in the extension's storage inside your Firefox profile on this computer. Nothing is sent anywhere. **Private windows are never saved**, and neither are `about:` pages or the manager itself. Because the extension keeps your browsing record, treat your profile folder with the same care as before, and turn snapshots off if you would rather not have one.
 
 Limits: snapshots only hold what the WebExtension API exposes (address, title, pinned state, last used), not back/forward history. If Firefox crashes, you lose at most the changes since the last snapshot.

@@ -89,6 +89,15 @@ describe('Tab Nap in a real Firefox', { timeout: 300000 }, () => {
     assert.ok(entry);
   });
 
+  it('snapshot panel shows health info after a snapshot is saved', async () => {
+    await ui.openSnapshotPanel();
+    await waitFor(async () => {
+      const t = await ui.text('#snap-health');
+      return t.includes('Last snapshot') || t.includes('taken.');
+    }, 'the snapshot health info to appear', 10000);
+    assert.ok(await ui.text('#snap-health'), 'health box is present');
+  });
+
   it('"Read current session" lists open windows and Firefox\'s recently closed windows', async () => {
     await ui.click('#read-live');
     await waitFor(async () => (await ui.text('#source-note')).includes('Closed windows are ticked'), 'the live session to be read');

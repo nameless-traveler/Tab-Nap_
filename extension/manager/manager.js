@@ -9,6 +9,7 @@
   var MAX_TICKS = 48; // ticks drawn in a window's tab strip
   var MAX_ROWS = 1500; // rows listed when a window's tabs are expanded
   var CONTAINER_PERMS = { permissions: ['cookies'] };
+  var STALE_MS = 24 * 60 * 60 * 1000; // no successful snapshot for a day = warn
 
   var groups = [];
   var running = false;
@@ -457,6 +458,8 @@
     $('#snap-clear').disabled = !res.items.length;
     var ul = $('#snap-list');
     ul.replaceChildren.apply(ul, res.items.map(renderSnapItem));
+    renderSnapHealth(res.health);
+    renderSnapWarning(res.settings, res.health, res.items);
   }
 
   function renderSnapItem(it) {
@@ -474,6 +477,40 @@
       h('span', { class: 'snap-when', text: fmtDate(it.time) }),
       h('span', { class: 'snap-count', text: counts }),
       h('span', { class: 'pair' }, open, del));
+  }
+
+  function renderSnapHealth(health) {
+    var box = $('#snap-health');
+    if (!box) return;
+    if (!health) { box.hidden = true; return; }
+    box.hidden = false;
+    var now = Date.now();
+    var lines = [];
+    if (!health.ok) {
+      lines.push(h('span', { class: 'health-bad', text: 'Snapshot failed: ' + (health.lastError || 'write error') }));
+      if (health.lastErrorTime) lines.push(h('span', { text: 'Last failure ' + fmtAgo(health.lastErrorTime) + '.' }));
+    } else if (health.lastSuccess) {
+      lines.push(h('span', { class: 'health-good', text: 'Last snapshot ' + fmtAgo(health.lastSuccess) + ' ago.' }));
+      lines.push(h('span', { text: plural(health.count || 0, 'snapshot') + ' taken.' }));
+    } else {
+      lines.push(h('span', { text: 'No snapshot has been taken yet.' }));
+    }
+    box.replaceChildren.apply(box, lines);
+  }
+
+  function renderSnapWarning(settings, health, items) {
+    var box = $('#snap-warning');
+    if (!box) return;
+    var now = Date.now();
+    var stale = health.ok && health.lastSuccess && now - health.lastSuccess > STALE_MS;
+    var show = !settings.snapshots || stale || (!health.ok && !health.lastSuccess);
+    box.hidden = !show;
+    if (!show) return;
+    var msg;
+    if (!settings.snapshots) msg = 'Snapshots are off: nothing is being saved for recovery.';
+    else if (stale) msg = 'No snapshot has been taken for over a day. Your recovery record may be out of date.';
+    else msg = 'The last snapshot write failed. Your recovery record may be incomplete.';
+    box.textContent = msg;
   }
 
   async function openSnapshot(it) {

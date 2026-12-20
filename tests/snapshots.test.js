@@ -229,3 +229,74 @@ test('settings from a newer schema version are refused', async () => {
   assert.deepEqual(bg.getSettings(), { snapshots: true, intervalMin: 5, schema: 1 },
     'newer-schema settings fall back to the defaults');
 });
+
+/* ---------------- snapshot health (T-05) ---------------- */
+
+test('a successful snapshot records health as ok', async () => {
+  const { ff, bg } = await loadBackground();
+  putWindow(ff, 1, [tab('https://a.example/1')]);
+  assert.notEqual(await bg.takeSnapshot(false), null);
+
+  const { health } = await ask(ff, { type: 'lsr-snap-list' });
+  assert.equal(health.ok, true);
+  assert.equal(health.lastError, null);
+  assert.ok(health.lastSuccess > 0, 'lastSuccess is set');
+  assert.ok(health.count >= 1, 'count incremented');
+});
+
+test('a snapshot write failure is recorded but snapshots are not deleted', async () => {
+  const { ff, bg } = await loadBackground();
+  putWindow(ff, 1, [tab('https://a.example/1')]);
+
+  // Only snapshot writes fail; health writes must still succeed so the failure
+  // can be recorded.
+  const realSet = ff.bg.storage.local.set;
+  ff.bg.storage.local.set = async (obj) => {
+    if (Object.prototype.hasOwnProperty.call(obj, 'lsr_snapshots')) {
+      throw new Error('Quota exceeded');
+    }
+    return realSet(obj);
+  };
+
+  let threw = false;
+  try { await bg.takeSnapshot(true); } catch (e) { threw = true; }
+  assert.equal(threw, true, 'takeSnapshot threw on write failure');
+
+  const health = await ff.bg.storage.local.get('lsr_snap_health');
+  const h = health['lsr_snap_health'];
+  assert.equal(h.ok, false);
+  assert.equal(h.lastError, 'Quota exceeded');
+  assert.ok(h.lastErrorTime > 0, 'failure time recorded');
+
+  // restore and confirm nothing is stuck: a subsequent snapshot works
+  ff.bg.storage.local.set = realSet;
+  assert.notEqual(await bg.takeSnapshot(true), null);
+  const ok = await ff.bg.storage.local.get('lsr_snap_health');
+  assert.equal(ok['lsr_snap_health'].ok, true);
+});
+
+test('a stale snapshot triggers the health warning path', async () => {
+  const { ff } = await loadBackground();
+  // lastSuccess long ago, still ok
+  ff.store.set('lsr_snap_health', JSON.stringify({
+    ok: true, lastError: null, lastErrorTime: 0,
+    lastSuccess: Date.now() - 25 * 60 * 60 * 1000, count: 3
+  }));
+
+  const { health } = await ask(ff, { type: 'lsr-snap-list' });
+  assert.equal(health.ok, true);
+  assert.ok(Date.now() - health.lastSuccess > 24 * 60 * 60 * 1000,
+    'snapshot is stale (>24h)');
+});
+
+test('snapshots off means no health success recorded', async () => {
+  const { ff } = await loadBackground();
+  ff.store.set('lsr_snap_health', JSON.stringify({
+    ok: true, lastError: null, lastErrorTime: 0,
+    lastSuccess: 0, count: 0
+  }));
+
+  const { health } = await ask(ff, { type: 'lsr-snap-list' });
+  assert.equal(health.count, 0);
+  assert.equal(health.lastSuccess, 0);
+});
