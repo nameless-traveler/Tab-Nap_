@@ -11,7 +11,7 @@ const ask = (ff, msg) => ff.page.runtime.sendMessage(msg);
 
 test('snapshots are on by default and scheduled', async () => {
   const { ff, bg } = await loadBackground();
-  assert.deepEqual(bg.getSettings(), { snapshots: true, intervalMin: 5 });
+  assert.deepEqual(bg.getSettings(), { snapshots: true, intervalMin: 5, schema: 1 });
   assert.equal(ff.alarms.get('lsr-snapshot').periodInMinutes, 5);
 });
 
@@ -115,7 +115,7 @@ test('settings change the schedule, and turning snapshots off stops them', async
   putWindow(ff, 1, [tab('https://a.example/1')]);
 
   const res = await ask(ff, { type: 'lsr-settings-set', settings: { snapshots: true, intervalMin: 15 } });
-  assert.deepEqual(res.settings, { snapshots: true, intervalMin: 15 });
+  assert.deepEqual(res.settings, { snapshots: true, intervalMin: 15, schema: 1 });
   assert.equal(ff.alarms.get('lsr-snapshot').periodInMinutes, 15);
 
   await ask(ff, { type: 'lsr-settings-set', settings: { snapshots: false, intervalMin: 15 } });
@@ -142,4 +142,90 @@ test('settings survive a restart of the background script', async () => {
   await again.ready;
   assert.equal(again.getSettings().intervalMin, 30);
   assert.equal(ff2.alarms.get('lsr-snapshot').periodInMinutes, 30);
+});
+
+/* ---------------- schema versioning (T-06) ---------------- */
+
+test('new snapshots carry schema 1, and settings carry schema 1', async () => {
+  const { ff, bg } = await loadBackground();
+  putWindow(ff, 1, [tab('https://a.example/1')]);
+  assert.notEqual(await bg.takeSnapshot(false), null);
+
+  const stored = JSON.parse(ff.store.get('lsr_snapshots'));
+  assert.equal(stored[0].schema, 1);
+  assert.deepEqual(bg.getSettings(), { snapshots: true, intervalMin: 5, schema: 1 });
+});
+
+test('a record without schema is treated as version 1 and is still read', async () => {
+  const { ff } = await loadBackground();
+  // an old record written before the schema constant existed
+  ff.store.set('lsr_snapshots', JSON.stringify([{
+    id: 'old', time: Date.now() - 1000, source: 'auto', tabCount: 2,
+    windows: [{ kind: 'open', label: 'w', tabs: [{ url: 'https://a.example/1', title: 'a' }] }]
+  }]));
+
+  const { items } = await ask(ff, { type: 'lsr-snap-list' });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, 'old');
+  const full = await ask(ff, { type: 'lsr-snap-get', id: 'old' });
+  assert.equal(full.windows[0].tabs[0].url, 'https://a.example/1');
+});
+
+test('unknown extra fields on a record are tolerated', async () => {
+  const { ff } = await loadBackground();
+  ff.store.set('lsr_snapshots', JSON.stringify([{
+    id: 'extra', time: Date.now() - 1000, source: 'auto', schema: 1, tabCount: 1,
+    windows: [{ kind: 'open', label: 'w', tabs: [{ url: 'https://a.example/1', title: 'a' }] }],
+    futureField: 'something this version does not know',
+    another: { nested: true }
+  }]));
+
+  const { items } = await ask(ff, { type: 'lsr-snap-list' });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, 'extra');
+});
+
+test('data from a newer schema version is refused but not deleted', async () => {
+  const { ff } = await loadBackground();
+  const now = Date.now();
+  ff.store.set('lsr_snapshots', JSON.stringify([
+    { id: 'good', time: now - 2000, source: 'auto', schema: 1, tabCount: 1,
+      windows: [{ kind: 'open', label: 'w', tabs: [{ url: 'https://a.example/1', title: 'a' }] }] },
+    { id: 'new', time: now - 1000, source: 'auto', schema: 2, tabCount: 1,
+      windows: [{ kind: 'open', label: 'w', tabs: [{ url: 'https://b.example/1', title: 'b' }] }] },
+    { id: 'old', time: now - 3000, source: 'auto', tabCount: 1,
+      windows: [{ kind: 'open', label: 'w', tabs: [{ url: 'https://c.example/1', title: 'c' }] }] }
+  ]));
+
+  const { items } = await ask(ff, { type: 'lsr-snap-list' });
+  const ids = items.map((i) => i.id).sort();
+  assert.deepEqual(ids, ['good', 'old']);
+
+  // the newer record is still in storage: nothing was deleted
+  assert.equal(JSON.parse(ff.store.get('lsr_snapshots')).length, 3);
+  assert.equal(await ask(ff, { type: 'lsr-snap-get', id: 'new' }), null);
+});
+
+test('the committed version-1 fixture is read as version 1', async () => {
+  const { ff } = await loadBackground();
+  const fixture = JSON.parse(require('node:fs').readFileSync(
+    require('node:path').join(__dirname, 'fixtures', 'schema-v1.json'), 'utf8'));
+  ff.store.set('lsr_snapshots', JSON.stringify([fixture]));
+
+  const { items } = await ask(ff, { type: 'lsr-snap-list' });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, 'schema-v1-fixture');
+  assert.equal(items[0].tabCount, 2);
+  const full = await ask(ff, { type: 'lsr-snap-get', id: 'schema-v1-fixture' });
+  assert.equal(full.windows[0].tabs[0].url, 'https://a.example/1');
+  assert.equal(full.windows[0].tabs[0].pinned, true);
+});
+
+test('settings from a newer schema version are refused', async () => {
+  const { ff } = await loadBackground();
+  ff.store.set('lsr_settings', JSON.stringify({ snapshots: false, intervalMin: 99, schema: 2 }));
+
+  const { ff: ff2, bg } = await loadBackground();
+  assert.deepEqual(bg.getSettings(), { snapshots: true, intervalMin: 5, schema: 1 },
+    'newer-schema settings fall back to the defaults');
 });

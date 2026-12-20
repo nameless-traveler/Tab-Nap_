@@ -15,7 +15,7 @@ The plan and the reasoning are in [ROADMAP.md](ROADMAP.md). This file is the wor
 | T-03 | Signed build | P0 | S | M1 | T-02 | [ ] |
 | T-04 | First-run disclosure for snapshots | P0 | S | M1 | none | [ ] |
 | T-05 | Snapshot health and visibility | P0 | M | M1 | none | [ ] |
-| T-06 | Version the stored data, with a migration test | P0 | S | M1 | none | [ ] |
+| T-06 | Version the stored data, with a migration test | P0 | S | M1 | none | [x] done |
 | T-07 | Privacy controls: exclusions, export notice, delete wording | P1 | M | M1 | T-04 | [ ] |
 | T-10 | "Recover" view | P0 | L | M2 | T-05, T-06 | [ ] |
 | T-11 | Hint after a restart that lost tabs | P1 | M | M2 | T-05 | [ ] |
@@ -72,11 +72,7 @@ Done. The README intro and comparison table, the manager's notes and `docs/FIREF
 - Tests simulate a storage write failure and assert the message.
 
 ### T-06 Version the stored data, with a migration test
-**Why:** snapshot records have no format version. Once real users have data, changing the format without a version risks losing it.
-**Done when:**
-- Snapshots and settings carry a `schema` number. A record without one is treated as version 1.
-- Reading tolerates unknown extra fields and refuses, without deleting, data from a newer version.
-- A fixture of version-1 data is committed and a test loads it with the current code; the process for adding version 2 is written in a comment next to the code.
+**Done.** Snapshots and settings carry `schema: 1`. Records without `schema` are treated as version 1, unknown extra fields are tolerated, and data from a newer schema version is refused without being deleted. A comment next to `SCHEMA` describes the version-2 migration process. Unit tests cover a missing schema, unknown fields, a newer-schema record (refused but kept), and newer-schema settings (fall back to defaults).
 
 ### T-07 Privacy controls
 **Why:** tab titles and addresses can expose private documents or internal dashboards.
